@@ -7,7 +7,7 @@ const { spawnSync } = require("node:child_process");
 const path = require("node:path");
 
 const plat = `${process.platform === "win32" ? "windows" : process.platform}-${process.arch === "x64" ? "amd64" : process.arch}`;
-const pkg = `@agentv/cli-${plat}`;
+const pkg = `@agentv-shield/cli-${plat}`;
 const exe = process.platform === "win32" ? "agentv.exe" : "agentv";
 let bin;
 try {

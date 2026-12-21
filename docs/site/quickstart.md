@@ -9,7 +9,7 @@ Five minutes from install to your first flag. Nothing is blocked: AgentV Shield 
 | Windows | `irm https://agentv.invalid/install.ps1 \| iex` or `winget install AgentVShield.AgentVShield` |
 | macOS / Linux | `curl -fsSL https://agentv.invalid/install.sh \| sh` or `brew install agentv` |
 | Debian / Ubuntu, Fedora | the `.deb` / `.rpm` from the release page |
-| Any system with Node | `npm i -g agentv` |
+| Any system with Node | `npm i -g agentv-shield` |
 
 The installers need no administrator rights. They check every download against the release's signed checksums, put `agentvd` (the background service) and `agentv` (the command line) in your user folder, and start `agentvd` at login.
 

@@ -80,7 +80,7 @@ func packaging(out string, d pkgData) error {
 	return npmMain(out, d.Version, d.Homepage)
 }
 
-// npmPlatform writes @agentv/cli-<os>-<arch>: the binaries, selected
+// npmPlatform writes @agentv-shield/cli-<os>-<arch>: the binaries, selected
 // by npm through "os" and "cpu" (no install scripts).
 func npmPlatform(out, plat, goos, goarch, version string, bins []string, notices string) error {
 	dir := filepath.Join(out, "npm", "cli-"+plat)
@@ -106,14 +106,14 @@ func npmPlatform(out, plat, goos, goarch, version string, bins []string, notices
 	npmOS := map[string]string{"windows": "win32", "darwin": "darwin", "linux": "linux"}[goos]
 	npmCPU := map[string]string{"amd64": "x64", "arm64": "arm64"}[goarch]
 	return writeJSON(filepath.Join(dir, "package.json"), map[string]any{
-		"name": "@agentv/cli-" + plat, "version": version,
+		"name": "@agentv-shield/cli-" + plat, "version": version,
 		"description": "AgentV Shield binaries for " + plat, "os": []string{npmOS}, "cpu": []string{npmCPU},
 		"files": []string{"bin", "THIRD_PARTY_NOTICES.txt"}, "preferUnplugged": true,
 	})
 }
 
 func npmMain(out, version, homepage string) error {
-	dir := filepath.Join(out, "npm", "agentv")
+	dir := filepath.Join(out, "npm", "agentv-shield")
 	if err := os.MkdirAll(filepath.Join(dir, "bin"), 0o755); err != nil {
 		return err
 	}
@@ -126,10 +126,10 @@ func npmMain(out, version, homepage string) error {
 	}
 	opt := map[string]string{}
 	for _, t := range targets {
-		opt["@agentv/cli-"+t.os+"-"+t.arch] = version
+		opt["@agentv-shield/cli-"+t.os+"-"+t.arch] = version
 	}
 	return writeJSON(filepath.Join(dir, "package.json"), map[string]any{
-		"name": "agentv", "version": version, "description": "AgentV Shield: watches what AI coding agents do on your machine",
+		"name": "agentv-shield", "version": version, "description": "AgentV Shield: watches what AI coding agents do on your machine",
 		"homepage": homepage, "license": "Apache-2.0", "bin": map[string]string{"agentv": "bin/agentv.js"},
 		"optionalDependencies": opt, "engines": map[string]string{"node": ">=18"}, "files": []string{"bin"},
 	})
