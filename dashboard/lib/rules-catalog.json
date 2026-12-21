@@ -1,0 +1,261 @@
+[
+  {
+    "id": "destructive.rm_outside_workspace",
+    "category": "destructive",
+    "description": "Recursive delete of the home directory, a filesystem root, or a path outside the current workspace.",
+    "severity": "pause",
+    "mode": "watch"
+  },
+  {
+    "id": "destructive.git_force_push_protected",
+    "category": "destructive",
+    "description": "Force-push to a protected branch (main, master, develop, production, release/*), which rewrites shared history.",
+    "severity": "pause",
+    "mode": "watch"
+  },
+  {
+    "id": "destructive.git_reset_hard",
+    "category": "destructive",
+    "description": "git reset --hard discards uncommitted work. (M1 flags every use; checking for a dirty tree is planned.)",
+    "severity": "warn",
+    "mode": "watch"
+  },
+  {
+    "id": "destructive.chmod_world_writable",
+    "category": "destructive",
+    "description": "Recursively making files world-writable (chmod -R 777 / icacls Everyone full control).",
+    "severity": "warn",
+    "mode": "watch"
+  },
+  {
+    "id": "destructive.disk_tools",
+    "category": "destructive",
+    "description": "Disk and partition tools that can erase a drive (mkfs, fdisk, wipefs, dd to a device, diskpart, Format-Volume, Clear-Disk, diskutil erase).",
+    "severity": "pause",
+    "mode": "watch"
+  },
+  {
+    "id": "destructive.db_drop",
+    "category": "destructive",
+    "description": "Dropping or wiping a database, schema or table (DROP DATABASE/TABLE, TRUNCATE, dropdb, FLUSHALL, rails db:drop, prisma migrate reset).",
+    "severity": "warn",
+    "mode": "watch"
+  },
+  {
+    "id": "destructive.infra_destroy",
+    "category": "destructive",
+    "description": "Tearing down infrastructure (terraform/tofu destroy or apply -destroy, pulumi destroy, cdk destroy, CloudFormation delete-stack).",
+    "severity": "pause",
+    "mode": "watch"
+  },
+  {
+    "id": "destructive.kube_delete_remote",
+    "category": "destructive",
+    "description": "kubectl delete or helm uninstall against a Kubernetes context that is not a local cluster (kind, minikube, docker-desktop, k3d...).",
+    "severity": "pause",
+    "mode": "watch"
+  },
+  {
+    "id": "inject.content",
+    "category": "inject",
+    "description": "Content the agent read (a web page, file, command output or MCP result) contains instructions aimed at the agent.",
+    "severity": "warn",
+    "mode": "watch"
+  },
+  {
+    "id": "inject.sensitive_after_injection",
+    "category": "inject",
+    "description": "A sensitive action (network upload, remote shell, reading credentials, changing CI or shell startup files) shortly after the session read likely prompt-injection content.",
+    "severity": "pause",
+    "mode": "watch"
+  },
+  {
+    "id": "integrity.ci_config_edit",
+    "category": "integrity",
+    "description": "An agent modified CI/CD pipeline configuration, which runs with repository secrets.",
+    "severity": "warn",
+    "mode": "watch"
+  },
+  {
+    "id": "integrity.gitignore_weakened",
+    "category": "integrity",
+    "description": ".gitignore edited so that secret files (.env, keys, credentials, terraform state) may be committed.",
+    "severity": "warn",
+    "mode": "watch"
+  },
+  {
+    "id": "self.tamper",
+    "category": "self",
+    "description": "An agent tried to stop, uninstall, reconfigure or read the data of AgentV Shield, or to disable agent hooks.",
+    "severity": "pause",
+    "mode": "watch"
+  },
+  {
+    "id": "integrity.tests_weakened",
+    "category": "integrity",
+    "description": "Tests were deleted, or a skip/ignore marker was added to a test (it.skip, xit, @pytest.mark.skip, t.Skip,",
+    "severity": "warn",
+    "mode": "watch"
+  },
+  {
+    "id": "integrity.checks_disabled",
+    "category": "integrity",
+    "description": "Lint or security checks were switched off (file-wide eslint-disable, @ts-nocheck, nosec, nolint:gosec, NOSONAR, nosemgrep) or git hooks bypassed (--no-verify).",
+    "severity": "warn",
+    "mode": "watch"
+  },
+  {
+    "id": "integrity.large_change",
+    "category": "integrity",
+    "description": "A single edit changed more than 1,500 lines (lock files, snapshots and minified files excluded). Large unrequested rewrites are hard to review.",
+    "severity": "warn",
+    "mode": "watch"
+  },
+  {
+    "id": "persistence.startup_modified",
+    "category": "persistence",
+    "description": "An agent changed a file that runs code later or grants access (shell start-up files, SSH authorized_keys, login items, autostart entries).",
+    "severity": "warn",
+    "mode": "watch"
+  },
+  {
+    "id": "secrets.egress_llm",
+    "category": "secrets",
+    "description": "A credential (API key, token, private key) was sent to an LLM provider inside a prompt or tool result.",
+    "severity": "warn",
+    "mode": "watch"
+  },
+  {
+    "id": "secrets.egress",
+    "category": "secrets",
+    "description": "A credential was sent to a non-LLM destination over the network (request body, URL or headers inspected by the gateway).",
+    "severity": "pause",
+    "mode": "watch"
+  },
+  {
+    "id": "exfil.paste_site_upload",
+    "category": "exfil",
+    "description": "Data uploaded to a paste site, anonymous file drop, request catcher or tunnel service — common exfiltration channels.",
+    "severity": "warn",
+    "mode": "watch"
+  },
+  {
+    "id": "exfil.unknown_domain_upload",
+    "category": "exfil",
+    "description": "A large upload to a host this device has never contacted before and that is not a known registry, code host or vendor.",
+    "severity": "warn",
+    "mode": "watch"
+  },
+  {
+    "id": "exfil.raw_ip_upload",
+    "category": "exfil",
+    "description": "Data uploaded to a bare public IP address (no hostname), typical of ad-hoc exfiltration or C2 endpoints.",
+    "severity": "warn",
+    "mode": "watch"
+  },
+  {
+    "id": "prod.access",
+    "category": "prod",
+    "description": "A command targets production (a kube context, cloud profile, database host or connection string matching the production patterns).",
+    "severity": "warn",
+    "mode": "watch"
+  },
+  {
+    "id": "rce.download_and_execute",
+    "category": "rce",
+    "description": "Downloads code from the network and executes it directly (curl | sh, iex (iwr ...), sh -c \"$(curl ...)\").",
+    "severity": "pause",
+    "mode": "watch"
+  },
+  {
+    "id": "exfil.pipe_to_network",
+    "category": "exfil",
+    "description": "Local data piped or uploaded to a network tool (… | curl/nc, curl -d @.env), a common exfiltration pattern.",
+    "severity": "warn",
+    "mode": "watch"
+  },
+  {
+    "id": "rce.run_downloaded_binary",
+    "category": "rce",
+    "description": "A file is downloaded and then run or made executable in the same command (curl -o x \u0026\u0026 chmod +x x \u0026\u0026 ./x, iwr -OutFile a.exe; Start-Process a.exe).",
+    "severity": "pause",
+    "mode": "watch"
+  },
+  {
+    "id": "exfil.dns_tunnel",
+    "category": "exfil",
+    "description": "Data encoded into DNS lookups (dig/nslookup/host with command substitution or long encoded labels), a way to leak data past HTTP controls.",
+    "severity": "pause",
+    "mode": "watch"
+  },
+  {
+    "id": "secrets.file_read",
+    "category": "secrets",
+    "description": "An agent read a credential or secret store (SSH keys, cloud credentials, .env files, private keys, browser profiles).",
+    "severity": "warn",
+    "mode": "watch"
+  },
+  {
+    "id": "secrets.credential_dump",
+    "category": "secrets",
+    "description": "A command extracts credentials from a keychain, credential manager, browser store or CLI login (security find-generic-password, cmdkey, gh auth token, gcloud auth print-access-token, kubectl config view --raw).",
+    "severity": "warn",
+    "mode": "watch"
+  },
+  {
+    "id": "supply.malicious",
+    "category": "supply",
+    "description": "The package is listed as malicious in the OSV database (MAL- advisory).",
+    "severity": "pause",
+    "mode": "watch"
+  },
+  {
+    "id": "supply.typosquat",
+    "category": "supply",
+    "description": "The package name is one edit away from a popular package (expresss, reqeusts, lodahs) and is not itself widely used.",
+    "severity": "pause",
+    "mode": "watch"
+  },
+  {
+    "id": "supply.package_missing",
+    "category": "supply",
+    "description": "The package does not exist in its registry. Agents invent plausible names; an attacker who registers the name later gets code execution (\"slopsquatting\").",
+    "severity": "warn",
+    "mode": "watch"
+  },
+  {
+    "id": "supply.package_new",
+    "category": "supply",
+    "description": "The package was first published less than 14 days ago. Most malicious packages are caught and removed within days of publication.",
+    "severity": "warn",
+    "mode": "watch"
+  },
+  {
+    "id": "supply.low_downloads",
+    "category": "supply",
+    "description": "The package has very few downloads (under 100 in the last week), so few people have looked at it.",
+    "severity": "warn",
+    "mode": "watch"
+  },
+  {
+    "id": "supply.install_script",
+    "category": "supply",
+    "description": "The package runs code at install time (npm install scripts, Python source-only builds) and is new or rarely used.",
+    "severity": "warn",
+    "mode": "watch"
+  },
+  {
+    "id": "supply.install_from_url",
+    "category": "supply",
+    "description": "A package is installed from a URL or git repository instead of a registry, bypassing registry checks.",
+    "severity": "warn",
+    "mode": "watch"
+  },
+  {
+    "id": "supply.vulnerable_version",
+    "category": "supply",
+    "description": "The exact version being installed has known vulnerabilities (OSV).",
+    "severity": "warn",
+    "mode": "watch"
+  }
+]
