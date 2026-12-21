@@ -14,7 +14,7 @@ First public pre-release. Windows is the tested platform; macOS and Linux builds
 - **AgentV Shield is free and open source under Apache-2.0.** `LICENSE` and `NOTICE` added and shipped in every download and package; every feature is free.
 - README rewritten; website reworked (open source, sponsor, support and services for companies; the demo-request form is removed); new support page; `.github/FUNDING.yml` template.
 - Launch playbook and guide rewritten for an open-source launch funded by sponsorships and services.
-- `docs/MASTER.md`: one current document covering problem, solution, requirements, tech stack, per-OS use, shipping, compliance, going public and growth.
+- Project overview document (kept with the maintainers' planning notes).
 - Renamed to **AgentV Shield**: commands `agentv`, `agentvd`, `agentv-sensor`; module `github.com/agentv-dev/agentv-shield`; `AGENTV_*` environment variables; new data folder and keystore names.
 - Release workflow can publish to a separate public downloads repository (`RELEASES_REPO`) while the source repository stays private.
 
@@ -35,7 +35,7 @@ First public pre-release. Windows is the tested platform; macOS and Linux builds
 - Dashboard personal data: "Download my data" (JSON), delete my account, delete organisation (owners), delete a device with all its events (admins). Risky deletions ask for the password and, when on, a code.
 - `SECURITY.md` (private reporting, response times, safe harbour), `CONTRIBUTING.md` (DCO sign-off), `CODE_OF_CONDUCT.md`, issue and pull-request templates.
 - `tools/notices`: third-party licence notices for Go binaries, npm and Rust dependencies; release archives and npm packages now ship `THIRD_PARTY_NOTICES.txt`; CI fails on GPL/AGPL dependencies.
-- `docs/LAUNCH_REVIEW.md`, `docs/GUIDE.md`, `docs/LAUNCH_PLAYBOOK.md`.
+- Launch review, guide and launch playbook (maintainers' planning notes).
 
 ### Added — Milestone 7
 - Process watch: CLI agents started normally are found and their process trees recorded (no wrapper needed).

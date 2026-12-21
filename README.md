@@ -153,7 +153,7 @@ go run ./tools/release build -version 0.0.0-dev -only windows/amd64 -out dist
 go run ./tools/site -out site-dist              # docs site and landing page
 ```
 
-Start with the [master document](docs/MASTER.md) (everything in one place). Design documents: [plan](docs/PLAN.md), [decisions](docs/DECISIONS.md), [threat model](docs/THREAT_MODEL.md), [changelog](CHANGELOG.md).
+Design documents: [plan](docs/PLAN.md), [decisions](docs/DECISIONS.md), [threat model](docs/THREAT_MODEL.md), [changelog](CHANGELOG.md).
 
 </details>
 
