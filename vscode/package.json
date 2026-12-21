@@ -1,0 +1,254 @@
+{
+  "name": "agentv",
+  "displayName": "AgentV Shield",
+  "description": "See what AI coding agents do in this workspace: warnings, paused actions, session timelines and token cost, from the local AgentV Shield daemon.",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "publisher": "agentv",
+  "private": true,
+  "icon": "media/icon.png",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Other",
+    "Visualization"
+  ],
+  "keywords": [
+    "ai",
+    "agents",
+    "security",
+    "claude code",
+    "copilot",
+    "mcp",
+    "audit"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./out/extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true,
+      "description": "AgentV Shield only reads from the local daemon; it never runs code from the workspace."
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "Agents run against files on disk; virtual workspaces have no local folder to match."
+    }
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "agentv",
+          "title": "AgentV Shield",
+          "icon": "media/shield.svg"
+        }
+      ]
+    },
+    "views": {
+      "agentv": [
+        {
+          "id": "agentv.sessions",
+          "name": "Agent sessions",
+          "icon": "media/shield.svg",
+          "contextualTitle": "AgentV Shield"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "agentv.sessions",
+        "contents": "AgentV Shield is not reachable.\n\nStart the daemon (`agentv daemon`, or the AgentV Shield app), or set the path to the `agentv` program.\n[Open settings](command:agentv.openSettings)\n[Retry](command:agentv.refresh)",
+        "when": "agentv.state == offline"
+      },
+      {
+        "view": "agentv.sessions",
+        "contents": "The `agentv` program was not found.\n\nInstall AgentV Shield, or set its full path in settings.\n[Open settings](command:agentv.openSettings)",
+        "when": "agentv.state == missing"
+      },
+      {
+        "view": "agentv.sessions",
+        "contents": "No agent activity in this workspace in the last 7 days.\n\nAgents are watched once AgentV Shield is set up for them (for Claude Code: `agentv setup claude-code`; any CLI agent: `agentv run -- <agent>`).",
+        "when": "agentv.state == empty"
+      },
+      {
+        "view": "agentv.sessions",
+        "contents": "Open a folder to see the agent sessions that worked in it.",
+        "when": "agentv.state == nofolder"
+      }
+    ],
+    "commands": [
+      {
+        "command": "agentv.refresh",
+        "title": "Refresh",
+        "category": "AgentV Shield",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "agentv.flaggedOnly",
+        "title": "Show only flagged actions",
+        "category": "AgentV Shield",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "agentv.showAll",
+        "title": "Show all actions",
+        "category": "AgentV Shield",
+        "icon": "$(filter-filled)"
+      },
+      {
+        "command": "agentv.showEvent",
+        "title": "Show details",
+        "category": "AgentV Shield"
+      },
+      {
+        "command": "agentv.copyTarget",
+        "title": "Copy target",
+        "category": "AgentV Shield"
+      },
+      {
+        "command": "agentv.openApp",
+        "title": "Open the AgentV Shield app",
+        "category": "AgentV Shield",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "agentv.showStatus",
+        "title": "Show status",
+        "category": "AgentV Shield"
+      },
+      {
+        "command": "agentv.clearProblems",
+        "title": "Clear warnings from Problems",
+        "category": "AgentV Shield"
+      },
+      {
+        "command": "agentv.openSettings",
+        "title": "Open settings",
+        "category": "AgentV Shield"
+      },
+      {
+        "command": "agentv.moreEvents",
+        "title": "Show earlier actions",
+        "category": "AgentV Shield"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "agentv.flaggedOnly",
+          "when": "view == agentv.sessions && !agentv.flaggedOnly",
+          "group": "navigation@1"
+        },
+        {
+          "command": "agentv.showAll",
+          "when": "view == agentv.sessions && agentv.flaggedOnly",
+          "group": "navigation@1"
+        },
+        {
+          "command": "agentv.refresh",
+          "when": "view == agentv.sessions",
+          "group": "navigation@2"
+        },
+        {
+          "command": "agentv.openApp",
+          "when": "view == agentv.sessions && agentv.hasApp",
+          "group": "navigation@3"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "agentv.showEvent",
+          "when": "view == agentv.sessions && viewItem =~ /^event/",
+          "group": "1@1"
+        },
+        {
+          "command": "agentv.copyTarget",
+          "when": "view == agentv.sessions && viewItem =~ /^event/",
+          "group": "1@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "agentv.showEvent",
+          "when": "false"
+        },
+        {
+          "command": "agentv.copyTarget",
+          "when": "false"
+        },
+        {
+          "command": "agentv.moreEvents",
+          "when": "false"
+        },
+        {
+          "command": "agentv.flaggedOnly",
+          "when": "!agentv.flaggedOnly"
+        },
+        {
+          "command": "agentv.showAll",
+          "when": "agentv.flaggedOnly"
+        },
+        {
+          "command": "agentv.openApp",
+          "when": "agentv.hasApp"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "AgentV Shield",
+      "properties": {
+        "agentv.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "Full path to the `agentv` program. Empty: look in the usual install folder and on `PATH`. Only settable per machine, never by a workspace."
+        },
+        "agentv.notifications": {
+          "type": "string",
+          "enum": [
+            "all",
+            "pauses",
+            "off"
+          ],
+          "enumDescriptions": [
+            "Warnings and paused actions in this workspace",
+            "Only paused actions",
+            "None (the status bar and sidebar still update)"
+          ],
+          "default": "all",
+          "description": "Which agent actions in this workspace show a notification in VS Code."
+        },
+        "agentv.problems": {
+          "type": "boolean",
+          "default": true,
+          "description": "List flagged agent reads and writes of workspace files in the Problems panel."
+        },
+        "agentv.historyDays": {
+          "type": "number",
+          "default": 7,
+          "minimum": 1,
+          "maximum": 90,
+          "description": "How many days of agent sessions the sidebar shows."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p .",
+    "watch": "tsc -watch -p .",
+    "test:unit": "node --test out/test/unit/model.test.js out/test/unit/bridge.test.js",
+    "test:host": "node out/test/runHost.js",
+    "test": "npm run compile && npm run test:unit && npm run test:host",
+    "package": "vsce package --allow-missing-repository --out dist/",
+    "vscode:prepublish": "npm run compile"
+  },
+  "devDependencies": {
+    "@types/node": "20.19.43",
+    "@types/vscode": "1.100.0",
+    "@vscode/vsce": "3.9.2",
+    "typescript": "7.1.2"
+  }
+}
