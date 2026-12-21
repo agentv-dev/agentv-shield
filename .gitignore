@@ -1,0 +1,10 @@
+/bin/
+/dist/
+/site-dist/
+*.exe
+*.test
+*.out
+/bench/last-*.txt
+.env
+.env.*
+!.env.example
