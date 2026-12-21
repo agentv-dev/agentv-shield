@@ -19,9 +19,10 @@ type Stdio struct {
 
 	mu      sync.Mutex
 	pending map[string]pending
-	outMu   sync.Mutex // serialises writes to the client
-	srvMu   sync.Mutex // serialises writes to the server
-	wg      sync.WaitGroup
+	outMu   sync.Mutex     // serialises writes to the client
+	srvMu   sync.Mutex     // serialises writes to the server
+	held    sync.WaitGroup // tool calls being checked (client side)
+	post    sync.WaitGroup // results being scanned (server side)
 }
 
 // Run relays until the client closes its input (then the server's input is
@@ -33,7 +34,7 @@ func (s *Stdio) Run(in io.Reader, out io.Writer, srvIn io.WriteCloser, srvOut io
 	go func() { errc <- s.serverToClient(srvOut, out) }()
 	err := <-errc
 	err2 := <-errc
-	s.wg.Wait()
+	s.post.Wait()
 	if err == nil {
 		err = err2
 	}
@@ -50,7 +51,7 @@ func (s *Stdio) clientToServer(in io.Reader, out io.Writer, srvIn io.WriteCloser
 		}
 		if err != nil {
 			if err == io.EOF {
-				s.wg.Wait() // let held calls finish before closing the server's input
+				s.held.Wait() // let held calls finish before closing the server's input
 				return nil
 			}
 			return err
@@ -69,9 +70,9 @@ func (s *Stdio) fromClient(line []byte, out io.Writer, srvIn io.Writer) {
 		var p callParams
 		_ = json.Unmarshal(m.Params, &p)
 		s.remember(m.ID, pending{method: m.Method, tool: p.Name, start: time.Now()})
-		s.wg.Add(1)
+		s.held.Add(1)
 		go func() {
-			defer s.wg.Done()
+			defer s.held.Done()
 			if reply := preCall(&s.Cfg, s.Sender, &m); reply != nil {
 				s.forget(m.ID)
 				s.toClient(out, reply)
@@ -96,8 +97,8 @@ func (s *Stdio) serverToClient(srvOut io.Reader, out io.Writer) error {
 			var m message
 			if json.Unmarshal(line, &m) == nil && m.isResponse() {
 				if p, ok := s.take(m.ID); ok {
-					s.wg.Add(1)
-					go func() { defer s.wg.Done(); postResult(&s.Cfg, s.Sender, &m, p) }()
+					s.post.Add(1)
+					go func() { defer s.post.Done(); postResult(&s.Cfg, s.Sender, &m, p) }()
 				}
 			}
 		}
