@@ -1,0 +1,6 @@
+apiVersion: v2
+name: agentv-dashboard
+description: AgentV Shield team dashboard (self-hosted). Requires PostgreSQL 13+.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

@@ -1,0 +1,52 @@
+image:
+  repository: agentv-dashboard   # build from dashboard/Dockerfile and push to your registry
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+
+# Several replicas are safe: migrations take an advisory lock and the job
+# queue uses FOR UPDATE SKIP LOCKED. Rate limits are per replica.
+replicaCount: 2
+
+# Public https address (links, enrolment commands, secure cookies).
+dashboardUrl: https://shield.example.com
+
+# Secrets. Either set them here (a Secret is created) or name an existing
+# Secret with keys DATABASE_URL, DASHBOARD_SECRET_KEY and optionally SMTP_URL.
+existingSecret: ""
+secrets:
+  databaseUrl: ""          # postgres://user:pass@host:5432/agentv?sslmode=require
+  dashboardSecretKey: ""   # openssl rand -base64 32 — back it up
+  smtpUrl: ""
+smtpFrom: ""
+allowPrivateWebhooks: false
+trustProxy: true
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+  className: ""
+  host: shield.example.com
+  tlsSecretName: ""        # cert-manager or your own certificate
+  annotations: {}
+
+resources:
+  requests: { cpu: 100m, memory: 256Mi }
+  limits: { memory: 512Mi }
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  seccompProfile: { type: RuntimeDefault }
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities: { drop: [ALL] }
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

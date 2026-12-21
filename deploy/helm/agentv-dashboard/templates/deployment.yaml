@@ -1,0 +1,58 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "asd.name" . }}
+  labels: {{- include "asd.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels: {{- include "asd.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "asd.labels" . | nindent 8 }}
+      annotations:
+        checksum/secret: {{ toJson .Values.secrets | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: dashboard
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext: {{- toYaml .Values.securityContext | nindent 12 }}
+          ports: [{ name: http, containerPort: 3000 }]
+          env:
+            - { name: DASHBOARD_URL, value: {{ .Values.dashboardUrl | quote }} }
+            - { name: SMTP_FROM, value: {{ .Values.smtpFrom | quote }} }
+            - { name: ALLOW_PRIVATE_WEBHOOKS, value: {{ ternary "1" "0" .Values.allowPrivateWebhooks | quote }} }
+            - { name: TRUST_PROXY, value: {{ ternary "1" "0" .Values.trustProxy | quote }} }
+            - name: DATABASE_URL
+              valueFrom: { secretKeyRef: { name: {{ include "asd.secret" . }}, key: DATABASE_URL } }
+            - name: DASHBOARD_SECRET_KEY
+              valueFrom: { secretKeyRef: { name: {{ include "asd.secret" . }}, key: DASHBOARD_SECRET_KEY } }
+            - name: SMTP_URL
+              valueFrom: { secretKeyRef: { name: {{ include "asd.secret" . }}, key: SMTP_URL, optional: true } }
+          readinessProbe:
+            httpGet: { path: /api/health, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /api/health, port: http }
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            failureThreshold: 5
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - { name: cache, mountPath: /app/.next/cache }
+      volumes:
+        - { name: tmp, emptyDir: {} }
+        - { name: cache, emptyDir: {} }
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}

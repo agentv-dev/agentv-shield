@@ -1,0 +1,6 @@
+AgentV Shield dashboard is starting.
+
+1. The first pod to start prints a one-time setup token when no account exists:
+     kubectl logs -l app.kubernetes.io/instance={{ .Release.Name }} --tail=50 | grep -A2 "setup token"
+2. Open {{ .Values.dashboardUrl }}/setup and create your organisation.
+3. Back up DASHBOARD_SECRET_KEY: it encrypts each organisation's policy signing key and channel secrets.
