@@ -58,9 +58,10 @@ jobs:
       - name: Helm chart renders
         working-directory: deploy/helm/agentv-dashboard
         run: |
-          curl -fsSL https://get.helm.sh/helm-v3.19.0-linux-amd64.tar.gz | tar xz linux-amd64/helm
-          ./linux-amd64/helm lint . --set secrets.databaseUrl=x --set secrets.dashboardSecretKey=x
-          ./linux-amd64/helm template t . --set secrets.databaseUrl=x --set secrets.dashboardSecretKey=x > /dev/null
+          # Unpack Helm outside the chart folder, or lint reads the binary as a chart file.
+          curl -fsSL https://get.helm.sh/helm-v3.19.0-linux-amd64.tar.gz | tar xz -C "$RUNNER_TEMP" linux-amd64/helm
+          "$RUNNER_TEMP/linux-amd64/helm" lint . --set secrets.databaseUrl=x --set secrets.dashboardSecretKey=x
+          "$RUNNER_TEMP/linux-amd64/helm" template t . --set secrets.databaseUrl=x --set secrets.dashboardSecretKey=x > /dev/null
       - name: Docker image builds
         run: docker build -t agentv-dashboard:ci .
 
