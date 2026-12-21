@@ -53,10 +53,10 @@ Only the latest release on the stable channel receives security fixes. `agentv u
 
 Every release file is signed (Ed25519) and listed with its SHA-256 in `SHA256SUMS`. The installers and `agentv update` check signatures automatically.
 
-Release signing public key (key id `01b377f26a12d08e`):
+Release signing public key (key id `018d61b5e1997b38`):
 
 ```
-j6PxQwt7dwHltkFzxlqF0KCS2XOxar7JzQSXR65O2Hk=
+vFUmfoqGNInDxeYeiJ43kA3N1DEFVUkw9t7WzaX08zw=
 ```
 
 This key is built into every binary. If a release is ever signed with a different key, treat it as untrusted and report it.
