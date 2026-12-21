@@ -12,7 +12,7 @@
     "build": "next build",
     "start": "next start -p 3000",
     "typecheck": "tsc --noEmit",
-    "test": "tsc -p tsconfig.test.json && node --test .test-out/test/"
+    "test": "tsc -p tsconfig.test.json && node --test .test-out/test/*.test.js"
   },
   "dependencies": {
     "next": "16.5.3",
