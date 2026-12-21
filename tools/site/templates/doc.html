@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' data:">
+<title>{{.Page.Title}} · AgentV Shield docs</title>
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+{{template "header" (dict "Root" "../" "S" .S)}}
+<div class="docs">
+  <aside aria-label="Docs">
+    {{range .Nav}}<a href="{{.Slug}}.html"{{if eq .Slug $.Page.Slug}} aria-current="page"{{end}}>{{.Title}}</a>{{end}}
+  </aside>
+  <article>{{.Page.Body}}</article>
+</div>
+{{template "footer" (dict "Root" "../" "S" .S)}}
+</body>
+</html>

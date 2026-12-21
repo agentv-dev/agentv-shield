@@ -1,0 +1,21 @@
+{{define "logo"}}<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3zm0 2.2 6 2.2V11c0 3.9-2.5 7.4-6 8.8-3.5-1.4-6-4.9-6-8.8V6.4l6-2.2z"/><path fill="currentColor" d="m10.6 14.6-2.8-2.8 1.4-1.4 1.4 1.4 3.9-3.9 1.4 1.4z"/></svg>{{end}}
+{{define "header"}}<header class="top">
+  <a class="brand" href="{{.Root}}index.html">{{template "logo"}}AgentV Shield</a>
+  <nav aria-label="Main">
+    <a href="{{.Root}}docs/quickstart.html">Docs</a>
+    <a href="{{.Root}}docs/privacy.html">Privacy</a>
+    <a href="{{.Root}}docs/support.html">Support</a>
+    <a href="{{.S.Repo}}">GitHub</a>
+    {{if .S.Sponsor}}<a class="sponsor" href="{{.S.Sponsor}}">♥ Sponsor</a>{{end}}
+  </nav>
+</header>{{end}}
+{{define "footer"}}<footer><div>
+  <span>AgentV Shield · free and open source (Apache-2.0)</span>
+  <a href="{{.Root}}docs/quickstart.html">Quick start</a>
+  <a href="{{.Root}}docs/privacy.html">Privacy and data handling</a>
+  <a href="{{.Root}}docs/tls-faq.html">TLS FAQ</a>
+  <a href="{{.Root}}docs/enterprise.html">Team deployment</a>
+  <a href="{{.Root}}docs/support.html">Support and services</a>
+  <a href="{{.S.Repo}}">Source code</a>
+  {{if .S.Contact}}<a href="mailto:{{.S.Contact}}">{{.S.Contact}}</a>{{end}}
+</div></footer>{{end}}
