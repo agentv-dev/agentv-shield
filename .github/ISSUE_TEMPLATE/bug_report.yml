@@ -1,0 +1,29 @@
+name: Bug report
+description: Something does not work as described.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Security problem? Do not file it here: use the Security tab (see SECURITY.md). Please remove secrets, tokens and private paths from anything you paste."
+  - type: textarea
+    id: what
+    attributes: { label: What happened, description: "What you did, what you expected, what happened instead." }
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes: { label: Steps to reproduce }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: Version, description: "Output of `agentv version`." }
+    validations: { required: true }
+  - type: dropdown
+    id: os
+    attributes: { label: Operating system, options: [Windows, macOS, Linux] }
+    validations: { required: true }
+  - type: input
+    id: agent
+    attributes: { label: Agent and version, description: "e.g. Claude Code 2.1, Cursor 1.x, Copilot agent mode" }
+  - type: textarea
+    id: doctor
+    attributes: { label: "`agentv doctor` output", render: text }

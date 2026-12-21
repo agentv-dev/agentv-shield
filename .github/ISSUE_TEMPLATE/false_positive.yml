@@ -1,0 +1,25 @@
+name: False positive / missed detection
+description: A rule flagged something harmless, or missed something it should catch.
+labels: [rules]
+body:
+  - type: markdown
+    attributes:
+      value: "Please replace real secrets, hostnames and personal paths with placeholders before pasting."
+  - type: dropdown
+    id: kind
+    attributes: { label: Kind, options: ["False positive (flagged but harmless)", "Missed detection (should have flagged)"] }
+    validations: { required: true }
+  - type: input
+    id: rule
+    attributes: { label: Rule id, description: "e.g. exfil.pipe_to_network (shown in the alert). Leave empty for a missed detection." }
+  - type: textarea
+    id: action
+    attributes: { label: The action, description: "The command, file path or request (redacted).", render: text }
+    validations: { required: true }
+  - type: textarea
+    id: why
+    attributes: { label: Why it is wrong, description: "Why this is harmless, or why it is dangerous." }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: Version }
