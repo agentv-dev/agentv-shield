@@ -1,0 +1,55 @@
+# Publishes the docs site and landing page (tools/site) to GitHub Pages.
+# One-time setup: repository Settings > Pages > Source: "GitHub Actions";
+# for a custom domain, set it there too (GitHub serves https for it).
+# Optional repository variables (Settings > Secrets and variables > Variables):
+#   SITE_DOWNLOAD_URL   download button target (default: this repo's latest release)
+#   SITE_SPONSOR_URL    sponsorship page, e.g. https://github.com/sponsors/NAME (unset: hidden)
+#   SITE_CONTACT        email for support and consulting enquiries (unset: hidden)
+#                       to keep the form disabled (it collects personal data:
+#                       publish a privacy policy first)
+name: pages
+
+on:
+  push:
+    branches: [main]
+    paths: ["docs/site/**", "tools/site/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: build site
+        env:
+          DOWNLOAD: ${{ vars.SITE_DOWNLOAD_URL || format('https://github.com/{0}/releases/latest', github.repository) }}
+          REPO: ${{ format('https://github.com/{0}', github.repository) }}
+          SPONSOR: ${{ vars.SITE_SPONSOR_URL }}
+          CONTACT: ${{ vars.SITE_CONTACT }}
+        run: go run ./tools/site -out site-dist -repo "$REPO" -download "$DOWNLOAD" -sponsor "$SPONSOR" -contact "$CONTACT"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site-dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

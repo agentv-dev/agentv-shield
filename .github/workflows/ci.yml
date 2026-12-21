@@ -1,0 +1,171 @@
+# AgentV Shield CI: runs on every pull request and on pushes to main.
+# Third-party actions are pinned to release tags; replace them with commit
+# SHAs before the first public release (see docs/PLAN.md, release checklist).
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: go (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: vet
+        run: go vet ./...
+      - name: gofmt
+        if: runner.os == 'Linux'
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - name: staticcheck
+        run: go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 ./...
+      - name: unit tests
+        run: go test -count=1 ./...
+      - name: unit tests (race detector)
+        if: runner.os == 'Linux'
+        run: go test -race -count=1 ./...
+      - name: rule fixtures and false-positive budget
+        run: go run ./cmd/agentv rules test
+      - name: cross-build
+        if: runner.os == 'Linux'
+        run: |
+          for t in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+            GOOS=${t%/*} GOARCH=${t#*/} CGO_ENABLED=0 go build -trimpath -o /dev/null ./cmd/agentvd ./cmd/agentv || exit 1
+            echo "built $t"
+          done
+          for a in amd64 arm64; do GOOS=windows GOARCH=$a CGO_ENABLED=0 go build -o /dev/null ./cmd/agentv-sensor || exit 1; done
+      - name: docs site, installers and release dry run
+        if: runner.os == 'Linux'
+        run: |
+          go run ./tools/site -out site-dist
+          go run ./tools/release build -version 0.0.0-ci -only linux/amd64 -base-url https://example.invalid -out dist
+          sh -n dist/install.sh
+          tar -tzf dist/agentv_0.0.0-ci_linux_amd64.tar.gz
+
+  performance:
+    # Latency thresholds from bench/README.md, on a quiet runner.
+    runs-on: ubuntu-latest
+    needs: go
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: hook round trip and gateway overhead
+        env:
+          AGENTV_LATENCY_TEST: "1"
+        run: |
+          go test ./daemon/server/ -run TestHookRoundTripLatency -count=1 -p 1 -v
+          go test ./proxy/gateway/ -run TestTTFBOverhead -count=1 -p 1 -v
+          go test ./rules/secrets/ ./rules/ruletest/ -run XXX -bench . -benchmem -count=1
+
+  desktop:
+    name: desktop (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: desktop/src-tauri
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Linux webview dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+      - name: check UI scripts
+        working-directory: desktop/src
+        run: for f in *.js; do node --check "$f" || exit 1; done
+        shell: bash
+      - name: build tray app
+        run: cargo build --locked
+      - name: clippy
+        run: cargo clippy --locked -- -D warnings
+
+  vscode:
+    name: vscode extension (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: vscode
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # Pinned tools (vsce 3.9.2) still support Node 20; move to 24 with vsce 4.
+          node-version: 20
+      - run: npm ci --no-fund
+      - name: type-check and build
+        run: npm run compile
+      - name: unit tests
+        run: npm run test:unit
+      - name: package
+        run: npm run package
+      - name: shipped dependencies have no advisories
+        run: npm audit --omit=dev
+      # Extension-host tests (npm run test:host) need a running agentvd and a
+      # desktop session; they run locally (scripts/demo-m5.ps1), not here yet.
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Go vulnerabilities (called code)
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+      - name: Rust advisories
+        working-directory: desktop/src-tauri
+        run: cargo install cargo-audit --locked --version 0.22.0 && cargo audit
+      - name: secret scan (full history)
+        run: |
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.28.0 git /repo --redact --verbose
+
+  licences:
+    name: third-party licences
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: dtolnay/rust-toolchain@stable
+      # Fails on GPL/AGPL dependencies; uploads the notices for review.
+      - name: Go binaries
+        run: go run ./tools/notices -go ./cmd/agentvd,./cmd/agentv,./cmd/agentv-sensor -goos windows -deny-gpl -out notices-go.txt
+      - name: tray app
+        run: |
+          (cd desktop && npm ci --no-fund --no-audit)
+          go run ./tools/notices -cargo desktop/src-tauri -title "AgentV Shield tray app" -deny-gpl -out notices-desktop.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: third-party-notices
+          path: notices-*.txt

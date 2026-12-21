@@ -1,0 +1,16 @@
+# Secret scanning config. The detection rules and their tests deliberately
+# contain fake credentials (true-positive fixtures); those paths are exempt.
+# Everything else uses gitleaks' default rules.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "AgentV Shield detector fixtures (fake secrets)"
+paths = [
+  '''(^|/)rules/.*_test\.go$''',
+  '''(^|/)rules/.*/testdata/''',
+  '''(^|/)rules/pack/.*\.ya?ml$''',
+  '''(^|/)proxy/.*_test\.go$''',
+  '''(^|/)daemon/.*_test\.go$''',
+  '''(^|/)adapters/.*_test\.go$''',
+]

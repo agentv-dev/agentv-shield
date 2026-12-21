@@ -1,0 +1,66 @@
+# Team dashboard CI: type-check, tests against PostgreSQL, production build,
+# licence notices and the Docker image.
+name: dashboard
+
+on:
+  pull_request:
+    paths: ["dashboard/**", "deploy/compose/**", "deploy/helm/**", ".github/workflows/dashboard.yml"]
+  push:
+    branches: [main]
+    paths: ["dashboard/**", "deploy/compose/**", "deploy/helm/**", ".github/workflows/dashboard.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dashboard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dashboard:
+    name: team dashboard
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dashboard
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: shield
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: agentv_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U shield" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://shield:ci-only-password@localhost:5432/agentv_test
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci --no-fund
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: third-party licences (fails on GPL/AGPL)
+        run: cd ../tools/notices && go run . -npm ../../dashboard -title "AgentV Shield dashboard" -deny-gpl -out ../../dashboard/THIRD_PARTY_NOTICES.txt
+      - name: type-check
+        run: npm run typecheck
+      - name: tests (unit + Postgres)
+        run: npm test
+      - name: build
+        run: npx next build
+      - name: shipped dependencies have no advisories
+        run: npm audit --omit=dev
+      - name: Helm chart renders
+        working-directory: deploy/helm/agentv-dashboard
+        run: |
+          curl -fsSL https://get.helm.sh/helm-v3.19.0-linux-amd64.tar.gz | tar xz linux-amd64/helm
+          ./linux-amd64/helm lint . --set secrets.databaseUrl=x --set secrets.dashboardSecretKey=x
+          ./linux-amd64/helm template t . --set secrets.databaseUrl=x --set secrets.dashboardSecretKey=x > /dev/null
+      - name: Docker image builds
+        run: docker build -t agentv-dashboard:ci .
+

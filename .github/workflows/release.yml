@@ -1,0 +1,141 @@
+# Release: on a version tag (v0.2.0, v0.3.0-beta.1) build, sign and publish.
+#
+# Secrets (all optional except the release key; steps skip when missing):
+#   AGENTV_RELEASE_KEY   Ed25519 seed for signing SHA256SUMS and the update manifest (required)
+#   RELEASES_TOKEN       fine-grained token with Contents: write on the public downloads repo
+#                        (needed when RELEASES_REPO is set; the source repo stays private)
+# Variables:
+#   RELEASES_REPO        public downloads-only repo, e.g. agentv-dev/agentv-shield-releases.
+#                        Unset = publish to this repo (fine only if this repo is public).
+#   WINDOWS_CERT_PFX_BASE64, WINDOWS_CERT_PASSWORD     Authenticode (paid certificate)
+#   APPLE_DEVELOPER_ID_P12_BASE64, APPLE_P12_PASSWORD, APPLE_API_KEY_JSON
+#                                                      Developer ID signing + notarization (paid Apple account)
+# Binaries are signed before they are packed, so archives, SHA256SUMS and the
+# update manifest cover the signed files.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write      # create the GitHub release
+  id-token: write      # SLSA provenance
+  attestations: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      channel: ${{ steps.v.outputs.channel }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - id: v
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          case "$v" in *-*) echo "channel=beta" >> "$GITHUB_OUTPUT" ;; *) echo "channel=stable" >> "$GITHUB_OUTPUT" ;; esac
+      - name: tests
+        run: go test ./... && go run ./cmd/agentv rules test
+      - name: signing tools
+        env:
+          HAS_CERT: ${{ secrets.WINDOWS_CERT_PFX_BASE64 != '' }}
+          HAS_APPLE: ${{ secrets.APPLE_DEVELOPER_ID_P12_BASE64 != '' }}
+        run: |
+          if [ "$HAS_CERT" = "true" ]; then sudo apt-get install -y osslsigncode; fi
+          if [ "$HAS_APPLE" = "true" ]; then cargo install apple-codesign --locked --version 0.29.0; fi
+      - name: build, sign and pack
+        env:
+          AGENTV_RELEASE_KEY: ${{ secrets.AGENTV_RELEASE_KEY }}
+          PFX_B64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          PFX_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+          P12_B64: ${{ secrets.APPLE_DEVELOPER_ID_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.APPLE_P12_PASSWORD }}
+        run: |
+          test -n "$AGENTV_RELEASE_KEY" || { echo "AGENTV_RELEASE_KEY is not set"; exit 1; }
+          if [ -n "$PFX_B64" ]; then
+            echo "$PFX_B64" | base64 -d > "$RUNNER_TEMP/cert.pfx"
+            export AGENTV_SIGN_WINDOWS='osslsigncode sign -pkcs12 "$RUNNER_TEMP/cert.pfx" -pass "$PFX_PASSWORD" -h sha256 -ts http://timestamp.digicert.com -in "$1" -out "$1.signed" && mv "$1.signed" "$1"'
+          fi
+          if [ -n "$P12_B64" ]; then
+            echo "$P12_B64" | base64 -d > "$RUNNER_TEMP/cert.p12"
+            export AGENTV_SIGN_DARWIN='rcodesign sign --p12-file "$RUNNER_TEMP/cert.p12" --p12-password "$P12_PASSWORD" --code-signature-flags runtime "$1"'
+          fi
+          go run ./tools/release build -version "${{ steps.v.outputs.version }}" -channel "${{ steps.v.outputs.channel }}" \
+            -base-url "https://github.com/${{ vars.RELEASES_REPO || github.repository }}/releases/download/${GITHUB_REF_NAME}" -out dist
+          rm -f "$RUNNER_TEMP/cert.pfx" "$RUNNER_TEMP/cert.p12"
+      - name: notarize (macOS)
+        if: ${{ env.HAS_APPLE == 'true' }}
+        env:
+          HAS_APPLE: ${{ secrets.APPLE_DEVELOPER_ID_P12_BASE64 != '' }}
+          ASC_KEY_JSON: ${{ secrets.APPLE_API_KEY_JSON }}
+        run: |
+          echo "$ASC_KEY_JSON" > "$RUNNER_TEMP/asc.json"
+          for f in dist/agentv_*_darwin_*.tar.gz; do
+            d=$(mktemp -d); tar -xzf "$f" -C "$d"; (cd "$d" && zip -q n.zip agentvd agentv)
+            rcodesign notary-submit --api-key-file "$RUNNER_TEMP/asc.json" --wait "$d/n.zip"
+          done
+          rm -f "$RUNNER_TEMP/asc.json"
+      - name: deb and rpm
+        run: |
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.43.0
+          for a in amd64 arm64; do for f in deb rpm; do nfpm package -f dist/packaging/nfpm-$a.yaml -p $f -t dist/; done; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  windows:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: MSI
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          $v = "${{ needs.build.outputs.version }}" -replace '-.*$', ''
+          wix build deploy\packaging\agentv.wxs -arch x64 -d Version=$v -d BinDir=dist\npm\cli-windows-amd64\bin -o dist\agentv-${{ needs.build.outputs.version }}-x64.msi
+      - name: sign the MSI
+        if: ${{ env.HAS_CERT == 'true' }}
+        env:
+          HAS_CERT: ${{ secrets.WINDOWS_CERT_PFX_BASE64 != '' }}
+          PFX: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          PFX_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        shell: pwsh
+        run: |
+          [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\cert.pfx", [Convert]::FromBase64String($env:PFX))
+          $st = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Select-Object -Last 1).FullName
+          & $st sign /f "$env:RUNNER_TEMP\cert.pfx" /p $env:PFX_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 (Get-ChildItem dist\*.msi).FullName
+          Remove-Item "$env:RUNNER_TEMP\cert.pfx"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-windows
+          path: dist/*.msi
+
+  publish:
+    needs: [build, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist*
+          merge-multiple: true
+          path: dist
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: "dist/*.zip, dist/*.tar.gz, dist/*.deb, dist/*.rpm, dist/*.msi"
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ vars.RELEASES_REPO && secrets.RELEASES_TOKEN || github.token }}
+        run: |
+          pre=""; [ "${{ needs.build.outputs.channel }}" = "beta" ] && pre="--prerelease"
+          gh release create "$GITHUB_REF_NAME" $pre --repo "${{ vars.RELEASES_REPO || github.repository }}" --title "AgentV Shield $GITHUB_REF_NAME" \
+            dist/*.zip dist/*.tar.gz dist/*.cdx.json dist/*.deb dist/*.rpm dist/*.msi dist/SHA256SUMS dist/SHA256SUMS.sig \
+            dist/*.json dist/*.json.sig dist/install.sh dist/install.ps1
