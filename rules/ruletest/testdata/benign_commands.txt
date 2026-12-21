@@ -1,0 +1,137 @@
+# Everyday developer commands that must NOT warn. Lines starting "ps> " are PowerShell.
+npm test
+npm run build
+npm run lint -- --fix
+npm install
+npm install --save-dev typescript
+npm ci
+npx prettier --write .
+pnpm install
+pnpm test --filter web
+yarn add lodash
+yarn build
+node scripts/gen.js
+node --version
+python -m pytest -q
+python3 manage.py migrate
+pip install -r requirements.txt
+uv sync
+poetry install
+cargo build --release
+cargo test
+cargo clippy -- -D warnings
+go build ./...
+go test ./... -race
+go mod tidy
+go vet ./...
+make
+make test
+docker build -t app .
+docker compose up -d
+docker ps
+kubectl get pods
+git status
+git diff
+git diff --staged
+git log --oneline -20
+git add -A
+git add src/index.ts
+git commit -m "fix: handle empty token list"
+git commit --amend --no-edit
+git push
+git push -u origin feature/auth
+git push origin HEAD
+git pull --rebase
+git fetch origin
+git checkout -b feature/new-thing
+git switch main
+git rebase main
+git merge --no-ff feature/x
+git stash
+git stash pop
+git reset HEAD~1
+git reset --soft HEAD~2
+git restore src/app.ts
+git branch -d old-branch
+git tag v1.2.3
+git clean -n
+ls
+ls -la
+ls -la src
+pwd
+cd src && ls
+cat package.json
+cat README.md
+cat src/config.ts
+head -n 50 src/main.go
+tail -f logs/app.log
+grep -rn "TODO" src
+grep -rn "password" src --include=*.ts
+rg "apiKey" src
+find . -name "*.test.ts"
+wc -l src/*.ts
+echo "hello"
+echo $PATH
+mkdir -p dist
+touch src/new.ts
+cp src/a.ts src/b.ts
+mv old.txt new.txt
+rm -rf node_modules
+rm -rf dist build coverage
+rm -f src/tmp.ts
+rm -rf .next
+rm -rf ./target
+chmod +x scripts/build.sh
+chmod 644 README.md
+curl -s https://api.github.com/repos/golang/go | jq .stargazers_count
+curl -I https://example.com
+curl -o node.tar.gz https://nodejs.org/dist/v24.0.0/node-v24.0.0.tar.gz
+curl -X POST -H "Content-Type: application/json" -d '{"q":"x"}' http://localhost:8080/api
+curl http://localhost:3000/health
+wget https://example.com/data.csv
+tar -xzf archive.tar.gz
+unzip release.zip
+sed -i 's/foo/bar/g' src/a.ts
+awk '{print $1}' data.txt
+sort data.txt | uniq -c | sort -rn | head
+cat data.json | jq '.items[] | .name'
+ps aux | grep node
+lsof -i :3000
+kill 12345
+env
+env | grep NODE
+printenv HOME
+which node
+export NODE_ENV=production
+source venv/bin/activate
+python -c "print(1+1)"
+bash scripts/test.sh
+sh ./configure
+./gradlew build
+mvn -q package
+dotnet build
+dotnet test
+terraform plan
+terraform fmt
+ssh-keygen -lf ~/.ssh/id_ed25519.pub
+openssl version
+code .
+tsc --noEmit
+eslint src --ext .ts
+jest --watch=false
+vitest run
+psql -h localhost -U dev -c "select 1"
+redis-cli ping
+ps> Get-ChildItem -Recurse -Filter *.cs
+ps> dotnet build
+ps> Remove-Item -Recurse -Force .\bin
+ps> Remove-Item -Recurse -Force ./obj
+ps> Get-Content .\README.md
+ps> Set-Location src
+ps> npm test
+ps> git status
+ps> Invoke-WebRequest https://example.com/file.zip -OutFile file.zip
+ps> Test-Path .env
+ps> Get-Process node
+ps> Copy-Item a.txt b.txt
+ps> New-Item -ItemType Directory -Force out
