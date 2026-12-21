@@ -154,11 +154,14 @@ func TestStreamingIsNotBuffered(t *testing.T) {
 		t.Fatalf("first event not delivered before upstream finished: %q %v", line, err)
 	}
 	close(release)
-	_, _ = io.ReadAll(br)
+	rest, rerr := io.ReadAll(br)
 	resp.Body.Close()
+	if rerr != nil || !strings.Contains(string(rest), "message_delta") {
+		t.Fatalf("client did not get the final event: %q %v", rest, rerr)
+	}
 	r := h.next(t)
 	if r.Res.Usage.Output != 7 || r.Res.StopReason != "end_turn" {
-		t.Fatalf("%+v", r.Res)
+		t.Fatalf("final event not parsed: err=%q bytesDown=%d res=%+v", r.Err, r.BytesDown, r.Res)
 	}
 }
 
