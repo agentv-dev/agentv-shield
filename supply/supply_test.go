@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -79,12 +80,12 @@ func TestTyposquat(t *testing.T) {
 }
 
 // fakeRegistries serves canned answers for the npm, PyPI and OSV APIs.
-func fakeRegistries(t *testing.T, hits *int) Endpoints {
+func fakeRegistries(t *testing.T, hits *atomic.Int64) Endpoints {
 	created := time.Now().Add(-3 * 24 * time.Hour).UTC().Format(time.RFC3339)
 	old := time.Now().Add(-3000 * 24 * time.Hour).UTC().Format(time.RFC3339)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/npm/", func(w http.ResponseWriter, r *http.Request) {
-		*hits++
+		hits.Add(1)
 		name := strings.TrimPrefix(r.URL.EscapedPath(), "/npm/")
 		switch name {
 		case "express":
@@ -103,7 +104,7 @@ func fakeRegistries(t *testing.T, hits *int) Endpoints {
 		fmt.Fprint(w, `{"downloads":12}`)
 	})
 	mux.HandleFunc("/pypi/", func(w http.ResponseWriter, r *http.Request) {
-		*hits++
+		hits.Add(1)
 		if strings.HasPrefix(r.URL.Path, "/pypi/reqests/") {
 			fmt.Fprintf(w, `{"info":{"version":"1.0"},"releases":{"1.0":[{"packagetype":"sdist","upload_time_iso_8601":%q}]}}`, created)
 			return
@@ -127,7 +128,7 @@ func fakeRegistries(t *testing.T, hits *int) Endpoints {
 }
 
 func TestCheckerLookupsAndCache(t *testing.T) {
-	hits := 0
+	var hits atomic.Int64
 	c := New(fakeRegistries(t, &hits), "", true)
 	cmds := cmdparse.Parse("npm i express fresh-thing totally-made-up-pkg && pip install reqests", "bash")
 	reports, done := c.Check(cmds, "", 0)
@@ -167,9 +168,9 @@ func TestCheckerLookupsAndCache(t *testing.T) {
 	if fmt.Sprint(r["malicious"]) != "[MAL-2024-1234]" || fmt.Sprint(r["vulns"]) != "[]" || r["install_scripts"] != true {
 		t.Fatalf("reqests: %v", r)
 	}
-	before := hits
+	before := hits.Load()
 	c.Check(cmds, "", 0)
-	if hits != before {
+	if hits.Load() != before {
 		t.Fatal("cache not used")
 	}
 }
@@ -191,7 +192,7 @@ func TestCheckerWaitAndFailure(t *testing.T) {
 }
 
 func BenchmarkCheckCached(b *testing.B) {
-	hits := 0
+	var hits atomic.Int64
 	c := New(fakeRegistries(&testing.T{}, &hits), "", true)
 	cmds := cmdparse.Parse("npm i express", "bash")
 	_, done := c.Check(cmds, "", 0)
