@@ -42,6 +42,14 @@ jobs:
         run: go test -race -count=1 ./...
       - name: rule fixtures and false-positive budget
         run: go run ./cmd/agentv rules test
+      - name: MSI builds (WiX)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          go build -trimpath -o msi-bin\agentvd.exe ./cmd/agentvd
+          go build -trimpath -o msi-bin\agentv.exe ./cmd/agentv
+          dotnet tool install --global wix --version 5.0.2
+          wix build deploy\packaging\agentv.wxs -arch x64 -d Version=0.0.1 -d BinDir=msi-bin -o msi-check.msi
       - name: cross-build
         if: runner.os == 'Linux'
         run: |

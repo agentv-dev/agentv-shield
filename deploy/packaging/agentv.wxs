@@ -17,18 +17,25 @@
 
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="AgentV Shield">
-        <Component Id="Binaries" Guid="*">
+        <Component Id="Daemon" Guid="*">
           <File Id="agentvd" Source="$(var.BinDir)\agentvd.exe" KeyPath="yes" />
-          <File Id="agentv" Source="$(var.BinDir)\agentv.exe" />
-          <Environment Id="PathEntry" Name="PATH" Value="[INSTALLFOLDER]" Action="set" Part="last" System="yes" />
+        </Component>
+        <Component Id="Cli" Guid="*">
+          <File Id="agentv" Source="$(var.BinDir)\agentv.exe" KeyPath="yes" />
+        </Component>
+        <!-- Fixed GUID: this component's key path is a registry value, not a file. -->
+        <Component Id="Integration" Guid="0E5B8E7C-4A2D-4C61-9B3F-7D2E1A6C5F48">
           <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="AgentVShield"
-                         Type="string" Value="&quot;[INSTALLFOLDER]agentvd.exe&quot;" />
+                         Type="string" Value="&quot;[INSTALLFOLDER]agentvd.exe&quot;" KeyPath="yes" />
+          <Environment Id="PathEntry" Name="PATH" Value="[INSTALLFOLDER]" Action="set" Part="last" System="yes" />
         </Component>
       </Directory>
     </StandardDirectory>
 
     <Feature Id="Main" Title="AgentV Shield">
-      <ComponentRef Id="Binaries" />
+      <ComponentRef Id="Daemon" />
+      <ComponentRef Id="Cli" />
+      <ComponentRef Id="Integration" />
     </Feature>
   </Package>
 </Wix>
