@@ -1,0 +1,15 @@
+name: flake-hunt
+on:
+  push:
+    branches: [ci/stream-flake]
+permissions:
+  contents: read
+jobs:
+  hunt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - run: go test -race -run TestStreamingIsNotBuffered -count=400 -failfast ./proxy/gateway/ 2>&1 | tail -20
+        shell: bash
