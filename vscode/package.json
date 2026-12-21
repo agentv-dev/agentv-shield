@@ -4,6 +4,9 @@
   "description": "See what AI coding agents do in this workspace: warnings, paused actions, session timelines and token cost, from the local AgentV Shield daemon.",
   "version": "0.1.0",
   "license": "Apache-2.0",
+  "repository": { "type": "git", "url": "https://github.com/agentv-dev/agentv-shield.git", "directory": "vscode" },
+  "homepage": "https://github.com/agentv-dev/agentv-shield#readme",
+  "bugs": "https://github.com/agentv-dev/agentv-shield/issues",
   "publisher": "agentv",
   "private": true,
   "icon": "media/icon.png",
@@ -242,7 +245,7 @@
     "test:unit": "node --test out/test/unit/model.test.js out/test/unit/bridge.test.js",
     "test:host": "node out/test/runHost.js",
     "test": "npm run compile && npm run test:unit && npm run test:host",
-    "package": "vsce package --allow-missing-repository --out dist/",
+    "package": "node -e \"require('fs').mkdirSync('dist',{recursive:true})\" && vsce package --out dist/",
     "vscode:prepublish": "npm run compile"
   },
   "devDependencies": {

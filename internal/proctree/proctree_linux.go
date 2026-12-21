@@ -12,6 +12,7 @@ import (
 
 type osState struct{}
 
+//lint:ignore U1000 kept for the shared tracked struct; handles are Windows-only
 type osHandle = int
 
 func (osState) list() ([]Proc, error) {

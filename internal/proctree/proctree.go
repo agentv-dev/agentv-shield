@@ -41,6 +41,7 @@ type Tracker struct {
 
 type tracked struct {
 	Proc
+	//lint:ignore U1000 the process handle is only used on Windows
 	h osHandle
 }
 

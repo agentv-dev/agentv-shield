@@ -138,7 +138,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Go vulnerabilities (called code)
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - name: Rust advisories
         working-directory: desktop/src-tauri
         run: cargo install cargo-audit --locked --version 0.22.0 && cargo audit
