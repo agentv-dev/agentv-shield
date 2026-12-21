@@ -1,0 +1,42 @@
+# AgentV Shield dashboard, self-hosted: PostgreSQL + dashboard.
+#   cp .env.example .env   # then fill in the values
+#   docker compose up -d
+#   docker compose logs dashboard   # shows the one-time setup token
+# Put a TLS reverse proxy in front (see Caddyfile.example); devices require
+# https for any dashboard that is not on the same machine.
+name: agentv
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: agentv
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: agentv
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentv -d agentv"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  dashboard:
+    build: ../../dashboard
+    image: agentv-dashboard:local
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://agentv:${POSTGRES_PASSWORD}@db:5432/agentv
+      DASHBOARD_URL: ${DASHBOARD_URL:?set DASHBOARD_URL in .env}
+      DASHBOARD_SECRET_KEY: ${DASHBOARD_SECRET_KEY:?set DASHBOARD_SECRET_KEY in .env}
+      SMTP_URL: ${SMTP_URL:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      ALLOW_PRIVATE_WEBHOOKS: ${ALLOW_PRIVATE_WEBHOOKS:-0}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+    ports: ["127.0.0.1:3000:3000"]
+    read_only: true
+    tmpfs: ["/tmp", "/app/.next/cache:uid=1000,gid=1000"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+volumes:
+  db: {}
