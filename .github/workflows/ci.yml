@@ -1,6 +1,6 @@
 # AgentV Shield CI: runs on every pull request and on pushes to main.
 # Third-party actions are pinned to release tags; replace them with commit
-# SHAs before the first public release (see docs/PLAN.md, release checklist).
+# SHAs before the first public release (release checklist).
 name: ci
 
 on:

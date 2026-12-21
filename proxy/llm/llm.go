@@ -1,7 +1,7 @@
 // Package llm recognises LLM API traffic, parses requests and (streaming)
 // responses for model, token usage and tool calls, and prices the usage.
 //
-// Wire formats verified 2026-12-20 (see docs/PLAN.md §0):
+// Wire formats verified 2026-12-20 against the providers' docs:
 //   - Anthropic Messages: SSE message_start (message.usage), content_block_start
 //     (tool_use name), message_delta (cumulative usage), message_stop.
 //   - OpenAI Chat Completions: chat.completion.chunk; usage only on the last

@@ -161,4 +161,4 @@ First public pre-release. Windows is the tested platform; macOS and Linux builds
 - Benchmarks and `scripts/bench.ps1`; demo `scripts/demo-m1.ps1`.
 
 ### Added — Phase 0
-- `docs/PLAN.md`, `docs/THREAT_MODEL.md`, `docs/DECISIONS.md`.
+- `docs/THREAT_MODEL.md`, `docs/DECISIONS.md`.

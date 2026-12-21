@@ -80,7 +80,7 @@ Pop-Location
 Remove-Item Env:\AGENTV_HOME
 Pop-Location
 Write-Host ""
-Write-Host "Done. Not covered here (see docs/PLAN.md, M7):" -ForegroundColor Green
+Write-Host "Done. Not covered here:" -ForegroundColor Green
 Write-Host "  - the kernel sensor needs admin: scripts\test-sensor-elevated.ps1 from an elevated PowerShell"
 Write-Host "  - update/rollback over a local server, the MSI, macOS and Linux"
 Write-Host "Clean up with: Remove-Item -Recurse -Force `"$demo`""
