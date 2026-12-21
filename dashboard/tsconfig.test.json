@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "commonjs",
+    "moduleResolution": "node10",
+    "resolveJsonModule": true,
+    "esModuleInterop": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "outDir": ".test-out",
+    "rootDir": "."
+  },
+  "include": ["test/**/*.ts", "lib/crypto.ts", "lib/db.ts", "lib/org.ts", "lib/ingest.ts", "lib/queue.ts", "lib/alerts.ts", "lib/analytics.ts", "lib/worker.ts", "lib/rules-catalog.json"]
+}
