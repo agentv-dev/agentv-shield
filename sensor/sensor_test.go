@@ -1,6 +1,7 @@
 package sensor
 
 import (
+	"runtime"
 	"testing"
 	"time"
 
@@ -54,6 +55,9 @@ func contains(s, sub string) bool {
 }
 
 func TestInteresting(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("the sensor and its path rules are Windows-only")
+	}
 	home, data := `C:\Users\dev`, `C:\Users\dev\AppData\Local\AgentVShield`
 	for _, p := range []string{`C:\Users\dev\.ssh\id_ed25519`, `C:\Users\dev\.aws\credentials`, `C:\src\app\.env.local`, `D:\certs\server.key`,
 		`C:\Users\dev\.npmrc`, `C:\Users\dev\AppData\Local\AgentVShield\events.db`, `C:\Users\dev\AppData\Local\Google\Chrome\User Data\Default\Login Data`} {

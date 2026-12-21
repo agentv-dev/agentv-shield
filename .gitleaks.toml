@@ -13,4 +13,6 @@ paths = [
   '''(^|/)proxy/.*_test\.go$''',
   '''(^|/)daemon/.*_test\.go$''',
   '''(^|/)adapters/.*_test\.go$''',
+  '''(^|/)team/.*_test\.go$''',
+  '''(^|/)dashboard/test/''',
 ]

@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -120,7 +121,7 @@ func setup(t *testing.T, n int) (*fakeDash, *httptest.Server, string, *memStore)
 	ms := &memStore{}
 	for i := 0; i < n; i++ {
 		ms.evs = append(ms.evs, event.Event{ID: string(rune('a' + i%26)), Timestamp: time.Now(), Agent: event.Agent{Name: "claude-code"},
-			Workspace: `C:\Users\dev\src\shop`, Target: `C:\Users\dev\.aws\credentials`, Severity: event.Warn, Details: map[string]any{"cmd": "x"}})
+			Workspace: filepath.Join(testHome, "src", "shop"), Target: filepath.Join(testHome, ".aws", "credentials"), Severity: event.Warn, Details: map[string]any{"cmd": "x"}})
 	}
 	return f, srv, dir, ms
 }
@@ -139,7 +140,7 @@ func TestSyncUploadsMetadataAndAppliesPolicy(t *testing.T) {
 	f, _, dir, ms := setup(t, 1203)
 	f.sign(Policy{OrgID: "org1", Version: 3, Rules: map[string]string{"rce.download_and_execute": "enforce"}})
 	var applied *Policy
-	s := &Syncer{Dir: dir, Store: ms, Home: `C:\Users\dev`, Apply: func(p *Policy) error { applied = p; return nil }}
+	s := &Syncer{Dir: dir, Store: ms, Home: testHome, Apply: func(p *Policy) error { applied = p; return nil }}
 	if err := s.Once(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +148,7 @@ func TestSyncUploadsMetadataAndAppliesPolicy(t *testing.T) {
 		t.Fatalf("uploaded %d, want 1203", len(f.got))
 	}
 	e := f.got[0]
-	if e.Details != nil || e.Target != `~\.aws\credentials` || e.Repo != "shop" {
+	if e.Details != nil || e.Target != filepath.Join("~", ".aws", "credentials") || e.Repo != "shop" {
 		t.Fatalf("upload not minimised: %+v", e)
 	}
 	if applied == nil || applied.Rules["rce.download_and_execute"] != "enforce" {
@@ -285,3 +286,11 @@ func TestLeavingDropsOrganisationPolicy(t *testing.T) {
 		t.Fatalf("applied again: %d", calls)
 	}
 }
+
+// testHome is an absolute home folder in this OS's path style.
+var testHome = func() string {
+	if runtime.GOOS == "windows" {
+		return `C:\Users\dev`
+	}
+	return "/home/dev"
+}()
