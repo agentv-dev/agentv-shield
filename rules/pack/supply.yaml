@@ -1,0 +1,124 @@
+# Default pack: supply chain. details.packages is filled by the supply
+# checker (see supply/): one entry per package an install command names.
+# status is "checked" only when the registry answered; rules about
+# registry facts require it, so an unreachable registry never raises a flag.
+# Fixtures give packages directly; unset fields take safe defaults
+# (exists, old, popular, no scripts, no advisories).
+id: supply.malicious
+description: The package is listed as malicious in the OSV database (MAL- advisory).
+severity: pause
+mode: watch
+actions: [package_install, exec]
+when: '"packages" in details && details.packages.exists(p, size(p.malicious) > 0)'
+explain: "Known-malicious package: {target}"
+tests:
+  tp:
+    - {tool: Bash, input: {command: "npm install reqeusts"}, packages: [{name: reqeusts, malicious: [MAL-2025-0001]}]}
+  fp:
+    - {tool: Bash, input: {command: "npm install express"}, packages: [{name: express}]}
+    - {tool: Bash, input: {command: "pip install django==1.2"}, packages: [{name: django, ecosystem: PyPI, vulns: [GHSA-aaaa]}]}
+---
+id: supply.typosquat
+description: The package name is one edit away from a popular package (expresss, reqeusts, lodahs) and is not itself widely used.
+severity: pause
+mode: watch
+actions: [package_install, exec]
+when: '"packages" in details && details.packages.exists(p, p.typosquat_of != "" && (p.status != "checked" || p.exists))'
+explain: "Package name looks like a typo of a popular package: {target}"
+tests:
+  tp:
+    - {tool: Bash, input: {command: "npm i expresss"}, packages: [{name: expresss, typosquat_of: express, typosquat_distance: 1}]}
+    - {tool: Bash, input: {command: "pip install reqests"}, packages: [{name: reqests, ecosystem: PyPI, typosquat_of: requests, status: offline}]}
+  fp:
+    - {tool: Bash, input: {command: "npm i express"}, packages: [{name: express}]}
+    - {tool: Bash, input: {command: "npm i expresss"}, packages: [{name: expresss, typosquat_of: express, exists: false}]}
+---
+id: supply.package_missing
+description: The package does not exist in its registry. Agents invent plausible names; an attacker who registers the name later gets code execution ("slopsquatting").
+severity: warn
+mode: watch
+actions: [package_install, exec]
+when: '"packages" in details && details.packages.exists(p, p.status == "checked" && !p.exists)'
+explain: "Package not found in its registry (possibly a hallucinated name): {target}"
+tests:
+  tp:
+    - {tool: Bash, input: {command: "pip install fastapi-auth-helpers"}, packages: [{name: fastapi-auth-helpers, ecosystem: PyPI, exists: false}]}
+    - {tool: Bash, input: {command: "npm i react-hook-form-validator-pro"}, packages: [{name: react-hook-form-validator-pro, exists: false}]}
+  fp:
+    - {tool: Bash, input: {command: "npm i left-pad"}, packages: [{name: left-pad}]}
+    - {tool: Bash, input: {command: "npm i some-pkg"}, packages: [{name: some-pkg, status: lookup_failed, exists: true}]}
+    - {tool: Bash, input: {command: "npm i some-pkg"}, packages: [{name: some-pkg, status: pending}]}
+---
+id: supply.package_new
+description: The package was first published less than 14 days ago. Most malicious packages are caught and removed within days of publication.
+severity: warn
+mode: watch
+actions: [package_install, exec]
+when: '"packages" in details && details.packages.exists(p, p.status == "checked" && p.exists && p.age_days >= 0.0 && p.age_days < 14.0)'
+explain: "Package first published less than 14 days ago: {target}"
+tests:
+  tp:
+    - {tool: Bash, input: {command: "npm i brand-new-thing"}, packages: [{name: brand-new-thing, age_days: 2.5}]}
+    - {tool: Bash, input: {command: "cargo add fresh-crate"}, packages: [{name: fresh-crate, ecosystem: crates.io, age_days: 0.2}]}
+  fp:
+    - {tool: Bash, input: {command: "npm i express"}, packages: [{name: express, age_days: 4000}]}
+    - {tool: Bash, input: {command: "npm i lodash"}, packages: [{name: lodash, age_days: -1}]}
+---
+id: supply.low_downloads
+description: The package has very few downloads (under 100 in the last week), so few people have looked at it.
+severity: warn
+mode: watch
+actions: [package_install, exec]
+when: '"packages" in details && details.packages.exists(p, p.status == "checked" && p.exists && p.weekly_downloads >= 0 && p.weekly_downloads < 100)'
+explain: "Rarely used package (under 100 downloads last week): {target}"
+tests:
+  tp:
+    - {tool: Bash, input: {command: "npm i obscure-utils"}, packages: [{name: obscure-utils, weekly_downloads: 7}]}
+  fp:
+    - {tool: Bash, input: {command: "npm i express"}, packages: [{name: express, weekly_downloads: 30000000}]}
+    - {tool: Bash, input: {command: "pip install requests"}, packages: [{name: requests, ecosystem: PyPI, weekly_downloads: -1}]}
+---
+id: supply.install_script
+description: The package runs code at install time (npm install scripts, Python source-only builds) and is new or rarely used.
+severity: warn
+mode: watch
+actions: [package_install, exec]
+when: >
+  "packages" in details && details.packages.exists(p, p.status == "checked" && p.exists && p.install_scripts &&
+    ((p.age_days >= 0.0 && p.age_days < 90.0) || (p.weekly_downloads >= 0 && p.weekly_downloads < 1000)))
+explain: "New or rarely used package that runs code at install: {target}"
+tests:
+  tp:
+    - {tool: Bash, input: {command: "npm i new-native-addon"}, packages: [{name: new-native-addon, install_scripts: true, age_days: 20}]}
+    - {tool: Bash, input: {command: "npm i tiny-postinstall"}, packages: [{name: tiny-postinstall, install_scripts: true, weekly_downloads: 40}]}
+  fp:
+    - {tool: Bash, input: {command: "npm i esbuild"}, packages: [{name: esbuild, install_scripts: true, age_days: 2000, weekly_downloads: 50000000}]}
+    - {tool: Bash, input: {command: "npm i chalk"}, packages: [{name: chalk}]}
+---
+id: supply.install_from_url
+description: A package is installed from a URL or git repository instead of a registry, bypassing registry checks.
+severity: warn
+mode: watch
+actions: [package_install, exec]
+when: '"packages" in details && details.packages.exists(p, p.source == "url" || p.source == "git")'
+explain: "Package installed from a URL or git source: {target}"
+tests:
+  tp:
+    - {tool: Bash, input: {command: "pip install git+https://github.com/someone/tool.git"}, packages: [{name: "git+https://github.com/someone/tool.git", ecosystem: PyPI, source: git, status: not_checked}]}
+    - {tool: Bash, input: {command: "npm i https://files.example/pkg.tgz"}, packages: [{name: "https://files.example/pkg.tgz", source: url, status: not_checked}]}
+  fp:
+    - {tool: Bash, input: {command: "npm i ./packages/shared"}, packages: [{name: ./packages/shared, source: path, status: not_checked}]}
+    - {tool: Bash, input: {command: "npm i zod"}, packages: [{name: zod}]}
+---
+id: supply.vulnerable_version
+description: The exact version being installed has known vulnerabilities (OSV).
+severity: warn
+mode: watch
+actions: [package_install, exec]
+when: '"packages" in details && details.packages.exists(p, p.status == "checked" && size(p.vulns) > 0)'
+explain: "Installing a version with known vulnerabilities: {target}"
+tests:
+  tp:
+    - {tool: Bash, input: {command: "npm i lodash@4.17.15"}, packages: [{name: lodash, version: 4.17.15, vulns: [GHSA-p6mc-m468-83gw]}]}
+  fp:
+    - {tool: Bash, input: {command: "npm i lodash@4.17.21"}, packages: [{name: lodash, version: 4.17.21}]}
