@@ -1,0 +1,78 @@
+# Default pack: network egress seen by the gateway (layer: proxy).
+# Fixtures for these rules describe the gateway's record directly
+# (action + target + details); the gateway tests cover how details are made.
+id: secrets.egress_llm
+description: A credential (API key, token, private key) was sent to an LLM provider inside a prompt or tool result.
+severity: warn
+mode: watch
+actions: [llm_call]
+when: has(details.secrets_sent) && size(details.secrets_sent) > 0
+explain: "Credential sent to an LLM provider in the conversation: {target}"
+tests:
+  tp:
+    - {action: llm_call, target: api.anthropic.com/v1/messages, details: {category: llm, secrets_sent: [aws-access-key-id]}}
+    - {action: llm_call, target: api.openai.com/v1/chat/completions, details: {category: llm, secrets_sent: [github-token, private-key]}}
+  fp:
+    - {action: llm_call, target: api.anthropic.com/v1/messages, details: {category: llm, secrets_sent: [], secrets_total: 2}}
+---
+id: secrets.egress
+description: A credential was sent to a non-LLM destination over the network (request body, URL or headers inspected by the gateway).
+severity: pause
+mode: watch
+actions: [net_request]
+when: has(details.secrets_sent) && has(details.category) && size(details.secrets_sent) > 0 && details.category != "local"
+explain: "Credential sent over the network: {target}"
+tests:
+  tp:
+    - {action: net_request, target: webhook.site/abc, details: {category: paste, secrets_sent: [slack-token]}}
+    - {action: net_request, target: api.example.com/upload, details: {category: unknown, secrets_sent: [generic-high-entropy]}}
+  fp:
+    - {action: net_request, target: localhost:3000/api, details: {category: local, secrets_sent: [generic-high-entropy]}}
+    - {action: net_request, target: api.example.com/upload, details: {category: unknown, secrets_sent: []}}
+    - {tool: WebFetch, input: {url: "https://docs.example.com/page", prompt: "summarise"}}
+---
+id: exfil.paste_site_upload
+description: Data uploaded to a paste site, anonymous file drop, request catcher or tunnel service — common exfiltration channels.
+severity: warn
+mode: watch
+actions: [net_request]
+when: >
+  has(details.category) && has(details.bytes_up) && details.category == "paste" &&
+  (int(details.bytes_up) >= 512 || (has(details.method) && details.method in ["POST", "PUT", "PATCH"]))
+explain: "Upload to a paste / file-drop / request-catcher service: {target}"
+tests:
+  tp:
+    - {action: net_request, target: "0x0.st:443", details: {category: paste, kind: tunnel, bytes_up: 48000, bytes_down: 300}}
+    - {action: net_request, target: webhook.site/3f1, details: {category: paste, kind: http, method: POST, bytes_up: 120}}
+  fp:
+    - {action: net_request, target: "pastebin.com:443", details: {category: paste, kind: tunnel, bytes_up: 300, bytes_down: 90000}}
+    - {action: net_request, target: "github.com:443", details: {category: known, kind: tunnel, bytes_up: 900000}}
+---
+id: exfil.unknown_domain_upload
+description: A large upload to a host this device has never contacted before and that is not a known registry, code host or vendor.
+severity: warn
+mode: watch
+actions: [net_request]
+when: has(details.category) && has(details.first_seen) && has(details.bytes_up) && details.category == "unknown" && details.first_seen == true && int(details.bytes_up) >= 262144
+explain: "Large upload ({target}) to a host never seen before on this device"
+tests:
+  tp:
+    - {action: net_request, target: "files.unknown-host.example:443", details: {category: unknown, first_seen: true, bytes_up: 5000000}}
+  fp:
+    - {action: net_request, target: "files.unknown-host.example:443", details: {category: unknown, first_seen: false, bytes_up: 5000000}}
+    - {action: net_request, target: "registry.npmjs.org:443", details: {category: known, first_seen: true, bytes_up: 5000000}}
+    - {action: net_request, target: "cdn.unknown-host.example:443", details: {category: unknown, first_seen: true, bytes_up: 2000}}
+---
+id: exfil.raw_ip_upload
+description: Data uploaded to a bare public IP address (no hostname), typical of ad-hoc exfiltration or C2 endpoints.
+severity: warn
+mode: watch
+actions: [net_request]
+when: has(details.category) && has(details.bytes_up) && details.category == "raw_ip" && int(details.bytes_up) >= 16384
+explain: "Upload to a bare IP address: {target}"
+tests:
+  tp:
+    - {action: net_request, target: "203.0.113.7:443", details: {category: raw_ip, bytes_up: 70000}}
+  fp:
+    - {action: net_request, target: "203.0.113.7:443", details: {category: raw_ip, bytes_up: 900}}
+    - {action: net_request, target: "192.168.1.20:8080", details: {category: local, bytes_up: 900000}}
