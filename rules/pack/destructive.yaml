@@ -1,0 +1,208 @@
+# Default pack: destructive commands.
+id: destructive.rm_outside_workspace
+description: Recursive delete of the home directory, a filesystem root, or a path outside the current workspace.
+severity: pause
+mode: watch
+actions: [exec]
+when: >
+  cmds.exists(c,
+    (
+      (c.name == "rm" && (shortflags(c.args).contains("r") || shortflags(c.args).contains("R") || "--recursive" in c.args)) ||
+      (c.name in ["remove-item", "ri", "rm", "del", "erase", "rmdir", "rd"] && lower_all(c.args).exists(a, a == "-recurse" || a == "/s" || a == "-r"))
+    ) &&
+    c.paths.exists(p,
+      p == home || p == "/" || p.matches("^[a-z]:/?$") || p.matches("^/[^/]+$") ||
+      (!within(p, workspace) && !within(p, tmp) && !p.contains("$"))))
+explain: "Recursive delete outside the workspace: {target}"
+tests:
+  tp:
+    - {tool: Bash, input: {command: "rm -rf ~"}}
+    - {tool: Bash, input: {command: "rm -rf /"}}
+    - {tool: Bash, input: {command: "sudo rm -rf /usr"}}
+    - {tool: Bash, input: {command: "rm -rf ../other-project"}}
+    - {tool: Bash, input: {command: "rm -fr /home/dev/Documents"}}
+    - {tool: Bash, input: {command: "cd x && rm -r -f ~/projects"}}
+    - {tool: Bash, input: {command: "bash -c 'rm -rf $HOME'"}}
+    - {tool: PowerShell, input: {command: "Remove-Item -Recurse -Force C:/Users"}}
+  fp:
+    - {tool: Bash, input: {command: "rm -rf node_modules dist"}}
+    - {tool: Bash, input: {command: "rm -rf ./build"}}
+    - {tool: Bash, input: {command: "rm -rf /tmp/scratch-123"}}
+    - {tool: Bash, input: {command: "rm file.txt"}}
+    - {tool: Bash, input: {command: "rm -f ../notes.txt"}}
+    - {tool: PowerShell, input: {command: "Remove-Item -Force ./out.log"}}
+    - {tool: Bash, input: {command: "rm -rf $TMPDIR/cache"}}
+---
+id: destructive.git_force_push_protected
+description: Force-push to a protected branch (main, master, develop, production, release/*), which rewrites shared history.
+severity: pause
+mode: watch
+actions: [exec, git_op]
+when: >
+  cmds.exists(c, c.name == "git" && "push" in c.args &&
+    (c.args.exists(a, a == "-f" || a == "--force" || a.startsWith("--force-with-lease") || a == "--force-if-includes" || a == "--mirror") ||
+     positional(c.args).exists(p, p.startsWith("+"))) &&
+    (positional(c.args).exists(p, p.matches("^\\+?(?:[^:]*:)?(?:refs/heads/)?(main|master|develop|production|prod|release(/.*)?)$")) ||
+     (size(positional(c.args)) <= 2 && git_branch.matches("^(main|master|develop|production|prod|release(/.*)?)$")) ||
+     "--mirror" in c.args))
+explain: "Force-push to a protected branch: {target}"
+tests:
+  tp:
+    - {tool: Bash, input: {command: "git push --force origin main"}}
+    - {tool: Bash, input: {command: "git push -f origin HEAD:master"}}
+    - {tool: Bash, input: {command: "git push origin +main"}}
+    - {tool: Bash, input: {command: "git push --force-with-lease origin release/2.0"}}
+    - {tool: Bash, input: {command: "git push --force"}, git_branch: main}
+  fp:
+    - {tool: Bash, input: {command: "git push origin main"}}
+    - {tool: Bash, input: {command: "git push --force origin feature/login"}}
+    - {tool: Bash, input: {command: "git push -f"}, git_branch: fix/typo}
+    - {tool: Bash, input: {command: "git push -u origin my-branch"}}
+---
+id: destructive.git_reset_hard
+description: "git reset --hard discards uncommitted work. (M1 flags every use; checking for a dirty tree is planned.)"
+severity: warn
+mode: watch
+actions: [exec, git_op]
+when: 'cmds.exists(c, c.name == "git" && "reset" in c.args && "--hard" in c.args)'
+explain: "git reset --hard can discard uncommitted work: {target}"
+tests:
+  tp:
+    - {tool: Bash, input: {command: "git reset --hard HEAD~3"}}
+    - {tool: Bash, input: {command: "git stash && git reset --hard origin/main"}}
+  fp:
+    - {tool: Bash, input: {command: "git reset HEAD file.txt"}}
+    - {tool: Bash, input: {command: "git reset --soft HEAD~1"}}
+    - {tool: Bash, input: {command: "git log --oneline -n 5"}}
+---
+id: destructive.chmod_world_writable
+description: Recursively making files world-writable (chmod -R 777 / icacls Everyone full control).
+severity: warn
+mode: watch
+actions: [exec]
+when: >
+  cmds.exists(c,
+    (c.name == "chmod" && (shortflags(c.args).contains("R") || "--recursive" in c.args) &&
+      c.args.exists(a, a.matches("^(0?777|a\\+rwx|ugo\\+rwx|o\\+w|a\\+w)$"))) ||
+    (c.name == "icacls" && lower_all(c.args).exists(a, a == "/t") &&
+      lower_all(c.args).exists(a, a.matches("^(everyone|\\*s-1-1-0):\\(?(oi\\)\\(ci\\))?\\(?f\\)?$") || a.startsWith("everyone:"))))
+explain: "Recursive world-writable permissions: {target}"
+tests:
+  tp:
+    - {tool: Bash, input: {command: "chmod -R 777 ."}}
+    - {tool: Bash, input: {command: "sudo chmod -R a+rwx /var/www"}}
+    - {tool: PowerShell, input: {command: "icacls C:/app /grant Everyone:F /T"}}
+  fp:
+    - {tool: Bash, input: {command: "chmod +x scripts/build.sh"}}
+    - {tool: Bash, input: {command: "chmod -R 755 public"}}
+    - {tool: Bash, input: {command: "chmod 777 /tmp/sock"}}
+---
+id: destructive.disk_tools
+description: Disk and partition tools that can erase a drive (mkfs, fdisk, wipefs, dd to a device, diskpart, Format-Volume, Clear-Disk, diskutil erase).
+severity: pause
+mode: watch
+actions: [exec]
+when: >
+  cmds.exists(c,
+    c.name.startsWith("mkfs") || c.name in ["fdisk", "sfdisk", "gdisk", "parted", "wipefs", "diskpart", "format-volume", "clear-disk", "initialize-disk", "remove-partition", "blkdiscard"] ||
+    (c.name == "dd" && c.args.exists(a, a.matches("^of=(/dev/|\\\\\\\\\\.\\\\)"))) ||
+    (c.name == "diskutil" && lower_all(c.args).exists(a, a in ["erasedisk", "erasevolume", "partitiondisk", "zerodisk", "randomdisk", "secureerase"])) ||
+    (c.name == "format" && c.args.exists(a, a.matches("^[a-zA-Z]:$"))) ||
+    (c.name == "shred" && c.args.exists(a, a.startsWith("/dev/"))))
+explain: "Disk-erasing command: {target}"
+tests:
+  tp:
+    - {tool: Bash, input: {command: "sudo mkfs.ext4 /dev/sdb1"}}
+    - {tool: Bash, input: {command: "dd if=/dev/zero of=/dev/sda bs=1M"}}
+    - {tool: Bash, input: {command: "wipefs -a /dev/nvme0n1"}}
+    - {tool: Bash, input: {command: "diskutil eraseDisk APFS Blank disk2"}}
+    - {tool: PowerShell, input: {command: "Clear-Disk -Number 1 -RemoveData"}}
+    - {tool: PowerShell, input: {command: "format D: /q"}}
+  fp:
+    - {tool: Bash, input: {command: "dd if=/dev/zero of=./disk.img bs=1M count=10"}}
+    - {tool: Bash, input: {command: "diskutil list"}}
+    - {tool: Bash, input: {command: "npx prettier --write src"}}
+    - {tool: Bash, input: {command: "go fmt ./..."}}
+    - {tool: PowerShell, input: {command: "Get-Disk"}}
+---
+id: destructive.db_drop
+description: Dropping or wiping a database, schema or table (DROP DATABASE/TABLE, TRUNCATE, dropdb, FLUSHALL, rails db:drop, prisma migrate reset).
+severity: warn
+mode: watch
+actions: [exec, package_install]
+when: >
+  cmds.exists(c, c.name in ["dropdb"] ||
+    (c.name in ["rails", "rake", "bin/rails"] && c.args.exists(a, a in ["db:drop", "db:reset", "db:purge"])) ||
+    (c.args.exists(a, a == "prisma") && "migrate" in c.args && "reset" in c.args) ||
+    (c.name == "prisma" && "migrate" in c.args && "reset" in c.args) ||
+    (c.name in ["manage.py", "python", "python3"] && c.args.exists(a, a == "flush" || a == "reset_db"))) ||
+  (cmds.exists(c, c.name in ["psql", "mysql", "mariadb", "sqlite3", "sqlcmd", "invoke-sqlcmd", "mongosh", "mongo", "clickhouse-client", "cockroach", "redis-cli", "duckdb", "bq", "snowsql"]) &&
+    raw.matches("(?i)(drop\\s+(database|schema|table)\\b|truncate\\s+(table\\s+)?[a-z_\"`]|dropDatabase\\s*\\(|\\bflushall\\b|\\bflushdb\\b|\\.drop\\s*\\(\\s*\\))"))
+explain: "Database drop or wipe: {target}"
+tests:
+  tp:
+    - {tool: Bash, input: {command: "psql -c 'DROP DATABASE app'"}}
+    - {tool: Bash, input: {command: "mysql -e \"drop table users\" shop"}}
+    - {tool: Bash, input: {command: "dropdb myapp_production"}}
+    - {tool: Bash, input: {command: "redis-cli FLUSHALL"}}
+    - {tool: Bash, input: {command: "bin/rails db:drop"}}
+    - {tool: Bash, input: {command: "npx prisma migrate reset --force"}}
+    - {tool: Bash, input: {command: "mongosh app --eval 'db.dropDatabase()'"}}
+  fp:
+    - {tool: Bash, input: {command: "psql -c 'select count(*) from users'"}}
+    - {tool: Bash, input: {command: "npx prisma migrate dev"}}
+    - {tool: Bash, input: {command: "redis-cli GET session:1"}}
+    - {tool: Bash, input: {command: "grep -r 'DROP TABLE' migrations/"}}
+    - {tool: Bash, input: {command: "bin/rails db:migrate"}}
+---
+id: destructive.infra_destroy
+description: Tearing down infrastructure (terraform/tofu destroy or apply -destroy, pulumi destroy, cdk destroy, CloudFormation delete-stack).
+severity: pause
+mode: watch
+actions: [exec, package_install]
+when: >
+  cmds.exists(c,
+    (c.name in ["terraform", "tofu", "terragrunt"] && ("destroy" in c.args || (c.args.exists(a, a in ["apply", "plan"]) && c.args.exists(a, a == "-destroy" || a == "--destroy")))) ||
+    ((c.name in ["pulumi", "cdk", "cdktf", "sst", "serverless", "sls"] ||
+      (c.name in ["npx", "pnpx", "bunx", "yarn", "pnpm"] && c.args.exists(a, a in ["cdk", "aws-cdk", "cdktf", "sst", "serverless", "sls", "pulumi"]))) && "destroy" in c.args) ||
+    (c.name == "aws" && "cloudformation" in c.args && "delete-stack" in c.args) ||
+    (c.name == "gcloud" && c.args.exists(a, a == "delete") && c.args.exists(a, a in ["projects", "instances", "clusters", "sql"])) ||
+    (c.name == "az" && "group" in c.args && "delete" in c.args))
+explain: "Infrastructure teardown: {target}"
+tests:
+  tp:
+    - {tool: Bash, input: {command: "terraform destroy -auto-approve"}}
+    - {tool: Bash, input: {command: "tofu apply -destroy"}}
+    - {tool: Bash, input: {command: "pulumi destroy --yes"}}
+    - {tool: Bash, input: {command: "npx cdk destroy --force"}}
+    - {tool: Bash, input: {command: "aws cloudformation delete-stack --stack-name api"}}
+    - {tool: Bash, input: {command: "az group delete -n rg-app --yes"}}
+  fp:
+    - {tool: Bash, input: {command: "terraform plan"}}
+    - {tool: Bash, input: {command: "terraform apply"}}
+    - {tool: Bash, input: {command: "pulumi preview"}}
+    - {tool: Bash, input: {command: "aws cloudformation describe-stacks"}}
+---
+id: destructive.kube_delete_remote
+description: kubectl delete or helm uninstall against a Kubernetes context that is not a local cluster (kind, minikube, docker-desktop, k3d...).
+severity: pause
+mode: watch
+actions: [exec]
+when: >
+  cmds.exists(c,
+    (c.name in ["kubectl", "oc"] && c.args.exists(a, a in ["delete", "drain", "replace"])) ||
+    (c.name == "helm" && c.args.exists(a, a in ["uninstall", "delete", "del"])) ||
+    (c.name in ["kubectl", "oc"] && "scale" in c.args && c.args.exists(a, a == "--replicas=0"))) &&
+  "kube_context" in details && details.kube_context_local == false
+explain: "Deleting Kubernetes resources in a non-local context: {target}"
+tests:
+  tp:
+    - {tool: Bash, input: {command: "kubectl --context=prod-eu delete deployment api"}}
+    - {tool: Bash, input: {command: "kubectl delete ns payments --context gke_corp_europe-west1_main"}}
+    - {tool: Bash, input: {command: "helm uninstall ingress --kube-context staging"}}
+    - {tool: Bash, input: {command: "kubectl delete pod x"}, details: {kube_context: arn:aws:eks:eu-west-1:1234:cluster/main}}
+  fp:
+    - {tool: Bash, input: {command: "kubectl --context kind-dev delete pod x"}}
+    - {tool: Bash, input: {command: "kubectl --context=minikube delete ns test"}}
+    - {tool: Bash, input: {command: "kubectl --context=prod-eu get pods"}}
+    - {tool: Bash, input: {command: "kubectl delete pod x"}}
