@@ -3,7 +3,14 @@
 All notable changes to this project are recorded here. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
+
+## [0.9.0-beta.1] - 2026-12-21
+First public pre-release. Windows is the tested platform; macOS and Linux builds are included but have not yet run on real machines. Binaries are signed with the AgentV Shield release key (see SECURITY.md) but not yet code-signed for Windows/macOS, so first runs show an "unknown publisher" warning.
+
 ### Changed
+- Published at github.com/agentv-dev/agentv-shield.
+- npm package renamed to `agentv-shield` (platform packages under `@agentv-shield`); the command is still `agentv`.
+- CI moved to Node 24; VS Code extension packaging moved to vsce 4.1.1 (no known advisories).
 - **AgentV Shield is free and open source under Apache-2.0.** `LICENSE` and `NOTICE` added and shipped in every download and package; every feature is free.
 - README rewritten; website reworked (open source, sponsor, support and services for companies; the demo-request form is removed); new support page; `.github/FUNDING.yml` template.
 - Launch playbook and guide rewritten for an open-source launch funded by sponsorships and services.
@@ -12,6 +19,8 @@ All notable changes to this project are recorded here. Format follows Keep a Cha
 - Release workflow can publish to a separate public downloads repository (`RELEASES_REPO`) while the source repository stays private.
 
 ### Fixed
+- MCP stdio proxy: a wait-group race could skip scanning the last tool result at shutdown.
+- Cross-platform test fixes for Linux and macOS (sensor, team sync, supply-chain test race).
 - Reading a file through input redirection (`wc -l < .env`) is now flagged like any other read of a secrets file (found in a real Claude Code session).
 - Process watch no longer records the Claude desktop app's own helper processes as agent commands.
 - The tray app's caller check accepted only lower-case names, so the macOS/Linux "AgentV Shield" app would have been refused.
