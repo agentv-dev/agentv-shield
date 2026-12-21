@@ -3,11 +3,11 @@
   Per-machine install into Program Files; agentvd is started per user at
   login through HKLM Run (it runs as each user, never as SYSTEM).
 
-  Build (Windows, WiX v5: dotnet tool install --global wix):
+  Build (Windows, WiX v5; install it with: dotnet tool install, option global, package wix):
     wix build deploy\packaging\agentv.wxs -arch x64 -d Version=0.2.0 -d BinDir=dist\npm\cli-windows-amd64\bin -o dist\agentv-0.2.0-x64.msi
   Silent install with enrolment (MDM):
     msiexec /i agentv-0.2.0-x64.msi /qn
-    then per user: agentv team join https://shield.example.com --token ase_...
+    then per user: agentv team join https://shield.example.com with the enrolment token option
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package Name="AgentV Shield" Manufacturer="AgentV Shield" Version="$(var.Version)"
