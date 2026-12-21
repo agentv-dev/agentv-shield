@@ -4,7 +4,7 @@ import * as vscode from 'vscode';
 import type { Api } from '../../extension';
 
 export async function run(): Promise<void> {
-  const api = await vscode.extensions.getExtension<Api>('agentv-dev.agentv-shield')!.activate();
+  const api = await vscode.extensions.getExtension<Api>('agentV.agentv-shield')!.activate();
   for (let i = 0; i < 50 && api.connection() !== 'online'; i++) await new Promise((r) => setTimeout(r, 200));
   await api.tree.refresh();
   await vscode.commands.executeCommand('agentv.sessions.focus');
