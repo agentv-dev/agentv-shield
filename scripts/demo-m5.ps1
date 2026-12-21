@@ -18,7 +18,7 @@ Push-Location "$root\vscode"
 npm ci --no-fund --no-audit
 npm run compile
 npm run test:unit
-npm run package          # -> vscode\dist\agentv-0.1.0.vsix
+npm run package          # -> vscode\dist\agentv-shield-0.9.0.vsix
 Pop-Location
 
 Write-Host "== 2. Start the daemon ==" -ForegroundColor Cyan
@@ -34,7 +34,7 @@ New-Item -ItemType Directory -Force "$demo\repo\.github\workflows", "$demo\profi
 Set-Content -Encoding ascii "$demo\repo\.github\workflows\ci.yml" "name: ci"
 git -C "$demo\repo" init -q -b main; git -C "$demo\repo" add -A; git -C "$demo\repo" -c user.email=demo@example.invalid -c user.name=demo commit -qm init
 @{ "agentv.path" = $as } | ConvertTo-Json | Set-Content -Encoding utf8 "$demo\profile\User\settings.json"
-& $code --user-data-dir "$demo\profile" --extensions-dir "$demo\extensions" --install-extension "$root\vscode\dist\agentv-0.1.0.vsix"
+& $code --user-data-dir "$demo\profile" --extensions-dir "$demo\extensions" --install-extension "$root\vscode\dist\agentv-shield-0.9.0.vsix"
 & $code --user-data-dir "$demo\profile" --extensions-dir "$demo\extensions" --new-window "$demo\repo"
 Write-Host "Click the shield icon in the activity bar. The status bar shows 'Watching'."
 Read-Host "Press Enter once the window is open"

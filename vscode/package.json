@@ -1,8 +1,8 @@
 {
-  "name": "agentv",
+  "name": "agentv-shield",
   "displayName": "AgentV Shield",
   "description": "See what AI coding agents do in this workspace: warnings, paused actions, session timelines and token cost, from the local AgentV Shield daemon.",
-  "version": "0.1.0",
+  "version": "0.9.0",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -11,7 +11,7 @@
   },
   "homepage": "https://github.com/agentv-dev/agentv-shield#readme",
   "bugs": "https://github.com/agentv-dev/agentv-shield/issues",
-  "publisher": "agentv",
+  "publisher": "agentv-dev",
   "private": true,
   "icon": "media/icon.png",
   "engines": {
