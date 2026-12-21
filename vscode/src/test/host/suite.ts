@@ -52,7 +52,7 @@ async function test(name: string, fn: () => Promise<void>, results: string[]): P
 
 export async function run(): Promise<void> {
   const results: string[] = [];
-  const ext = vscode.extensions.getExtension<Api>('agentv-dev.agentv-shield');
+  const ext = vscode.extensions.getExtension<Api>('agentV.agentv-shield');
   assert.ok(ext, 'extension present');
   const api = await ext.activate();
 

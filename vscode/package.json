@@ -11,7 +11,7 @@
   },
   "homepage": "https://github.com/agentv-dev/agentv-shield#readme",
   "bugs": "https://github.com/agentv-dev/agentv-shield/issues",
-  "publisher": "agentv-dev",
+  "publisher": "agentV",
   "private": true,
   "icon": "media/icon.png",
   "engines": {
