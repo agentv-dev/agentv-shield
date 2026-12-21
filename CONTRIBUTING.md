@@ -13,8 +13,8 @@ Thanks for helping. Detection rules, false-positive fixes, new agent integration
 | Part | Needs |
 |---|---|
 | Daemon, CLI, rules, gateway | Go (version in `go.mod`) |
-| Tray app (`desktop/`) | Rust stable, Node 20+, platform WebView (WebView2 on Windows) |
-| VS Code extension (`vscode/`) | Node 20+ |
+| Tray app (`desktop/`) | Rust stable, Node 24+, platform WebView (WebView2 on Windows) |
+| VS Code extension (`vscode/`) | Node 24+ |
 
 ```sh
 go build -o bin/ ./cmd/...

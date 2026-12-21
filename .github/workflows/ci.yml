@@ -114,8 +114,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          # Pinned tools (vsce 3.9.2) still support Node 20; move to 24 with vsce 4.
-          node-version: 20
+          node-version: 24
       - run: npm ci --no-fund
       - name: type-check and build
         run: npm run compile
@@ -156,7 +155,7 @@ jobs:
           go-version-file: go.mod
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
       - uses: dtolnay/rust-toolchain@stable
       # Fails on GPL/AGPL dependencies; uploads the notices for review.
       - name: Go binaries

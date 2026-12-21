@@ -4,7 +4,11 @@
   "description": "See what AI coding agents do in this workspace: warnings, paused actions, session timelines and token cost, from the local AgentV Shield daemon.",
   "version": "0.1.0",
   "license": "Apache-2.0",
-  "repository": { "type": "git", "url": "https://github.com/agentv-dev/agentv-shield.git", "directory": "vscode" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/agentv-dev/agentv-shield.git",
+    "directory": "vscode"
+  },
   "homepage": "https://github.com/agentv-dev/agentv-shield#readme",
   "bugs": "https://github.com/agentv-dev/agentv-shield/issues",
   "publisher": "agentv",
@@ -251,7 +255,10 @@
   "devDependencies": {
     "@types/node": "20.19.43",
     "@types/vscode": "1.100.0",
-    "@vscode/vsce": "3.9.2",
+    "@vscode/vsce": "4.1.1",
     "typescript": "7.1.2"
+  },
+  "overrides": {
+    "minimatch": "^11.0.8"
   }
 }
