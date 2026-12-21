@@ -1,0 +1,224 @@
+package server
+
+import (
+	"encoding/json"
+	"errors"
+	"net"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/agentv-dev/agentv-shield/daemon/broker"
+)
+
+// Settings are the user-editable options exposed to the tray app.
+type Settings struct {
+	TrustedDomains     []string          `json:"trusted_domains"`
+	GatewayBypass      []string          `json:"gateway_bypass"`
+	PauseTimeoutSec    int               `json:"pause_timeout_sec"`
+	PauseTimeoutAction string            `json:"pause_timeout_action"`
+	RetentionDays      int               `json:"retention_days"`
+	SupplyLookups      *bool             `json:"supply_chain_lookups,omitempty"`
+	RuleModes          map[string]string `json:"rule_modes"`
+	// Read-only facts shown in the privacy panel.
+	DataDir        string `json:"data_dir"`
+	ContentStored  string `json:"content_stored"`
+	TeamConnected  bool   `json:"team_connected"`
+	HookTimeoutSec int    `json:"hook_timeout_sec"`
+}
+
+// UIControl is implemented by the daemon: settings that need a reload.
+type UIControl interface {
+	Settings() Settings
+	SetSettings(Settings) error
+	SetRuleMode(ruleID, mode string) error
+}
+
+func (a *AdminHandler) uiRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /v1/stream", a.stream)
+	mux.HandleFunc("GET /v1/pending", a.pendingList)
+	mux.HandleFunc("POST /v1/decide", a.decide)
+	mux.HandleFunc("GET /v1/sessions", a.sessions)
+	mux.HandleFunc("GET /v1/allowlist", a.allowList)
+	mux.HandleFunc("DELETE /v1/allowlist/{id}", a.allowRemove)
+	mux.HandleFunc("GET /v1/settings", a.settingsGet)
+	mux.HandleFunc("PUT /v1/settings", a.settingsPut)
+	mux.HandleFunc("PUT /v1/rules/{id}/mode", a.ruleMode)
+}
+
+// stream sends newline-delimited JSON messages: a hello snapshot, then
+// events, pending prompts and resolutions as they happen, and a ping every
+// 15 s. ?ui=1 marks a client able to answer Pause prompts.
+func (a *AdminHandler) stream(w http.ResponseWriter, r *http.Request) {
+	if a.Broker == nil {
+		http.Error(w, "stream unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	fl, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+		return
+	}
+	ch, hello, cancel := a.Broker.Subscribe(r.URL.Query().Get("ui") == "1")
+	defer cancel()
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	w.Header().Set("Cache-Control", "no-store")
+	enc := json.NewEncoder(w)
+	if err := enc.Encode(hello); err != nil {
+		return
+	}
+	fl.Flush()
+	tick := time.NewTicker(15 * time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case m := <-ch:
+			if enc.Encode(m) != nil {
+				return
+			}
+			fl.Flush()
+		case <-tick.C:
+			if enc.Encode(broker.Msg{Type: "ping"}) != nil {
+				return
+			}
+			fl.Flush()
+		}
+	}
+}
+
+func (a *AdminHandler) pendingList(w http.ResponseWriter, r *http.Request) {
+	if a.Broker == nil {
+		writeJSON(w, []any{})
+		return
+	}
+	writeJSON(w, a.Broker.PendingList())
+}
+
+type decideReq struct {
+	ID     string        `json:"id"`
+	Choice broker.Choice `json:"choice"`
+	Scope  string        `json:"scope"`
+}
+
+func (a *AdminHandler) decide(w http.ResponseWriter, r *http.Request) {
+	if a.Broker == nil {
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	var req decideReq
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	by := "user"
+	if c := r.Header.Get("X-AgentVShield-Client"); c != "" && len(c) < 64 {
+		by = "user via " + c
+	}
+	if a.CheckDecider != nil {
+		conn, _ := r.Context().Value(connKey{}).(net.Conn)
+		label, err := a.CheckDecider(conn)
+		if err != nil {
+			http.Error(w, "only the AgentV Shield tray app can answer paused actions: "+err.Error(), http.StatusForbidden)
+			return
+		}
+		by = "user via " + label
+	}
+	err := a.Broker.Resolve(req.ID, req.Choice, req.Scope, by)
+	switch {
+	case errors.Is(err, broker.ErrUnknown):
+		http.Error(w, err.Error(), http.StatusNotFound)
+	case errors.Is(err, broker.ErrChoice):
+		http.Error(w, err.Error(), http.StatusBadRequest)
+	case err != nil:
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	default:
+		writeJSON(w, map[string]string{"status": "ok"})
+	}
+}
+
+func (a *AdminHandler) sessions(w http.ResponseWriter, r *http.Request) {
+	since := time.Now().Add(-7 * 24 * time.Hour)
+	if s := r.URL.Query().Get("since"); s != "" {
+		if d, err := time.ParseDuration(s); err == nil {
+			since = time.Now().Add(-d)
+		}
+	}
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	out, err := a.Store.Sessions(since, limit, r.URL.Query()["under"]...)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	writeJSON(w, out)
+}
+
+func (a *AdminHandler) allowList(w http.ResponseWriter, r *http.Request) {
+	if a.Broker == nil || a.Broker.Allow == nil {
+		writeJSON(w, map[string]any{"entries": []any{}, "rejected": 0})
+		return
+	}
+	writeJSON(w, map[string]any{"entries": a.Broker.Allow.List(), "rejected": a.Broker.Allow.Rejected})
+}
+
+func (a *AdminHandler) allowRemove(w http.ResponseWriter, r *http.Request) {
+	if a.Broker == nil || a.Broker.Allow == nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	found, err := a.Broker.Allow.Remove(r.PathValue("id"))
+	switch {
+	case err != nil:
+		http.Error(w, "could not save: "+err.Error(), http.StatusInternalServerError)
+		return
+	case !found:
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	writeJSON(w, map[string]string{"status": "ok"})
+}
+
+func (a *AdminHandler) settingsGet(w http.ResponseWriter, r *http.Request) {
+	if a.Control == nil {
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	writeJSON(w, a.Control.Settings())
+}
+
+func (a *AdminHandler) settingsPut(w http.ResponseWriter, r *http.Request) {
+	if a.Control == nil {
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	var s Settings
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&s); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	if err := a.Control.SetSettings(s); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	writeJSON(w, a.Control.Settings())
+}
+
+func (a *AdminHandler) ruleMode(w http.ResponseWriter, r *http.Request) {
+	if a.Control == nil {
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	var body struct {
+		Mode string `json:"mode"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&body); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	if err := a.Control.SetRuleMode(r.PathValue("id"), body.Mode); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	writeJSON(w, map[string]string{"status": "ok"})
+}
