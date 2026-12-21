@@ -1,0 +1,73 @@
+//go:build linux
+
+package proctree
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+type osState struct{}
+
+type osHandle = int
+
+func (osState) list() ([]Proc, error) {
+	ents, err := os.ReadDir("/proc")
+	if err != nil {
+		return nil, err
+	}
+	var out []Proc
+	for _, e := range ents {
+		pid, err := strconv.ParseUint(e.Name(), 10, 32)
+		if err != nil {
+			continue
+		}
+		b, err := os.ReadFile("/proc/" + e.Name() + "/stat")
+		if err != nil {
+			continue
+		}
+		// pid (comm) state ppid ...; comm may contain spaces and parens.
+		s := string(b)
+		i, j := strings.IndexByte(s, '('), strings.LastIndexByte(s, ')')
+		if i < 0 || j < i {
+			continue
+		}
+		f := strings.Fields(s[j+1:])
+		if len(f) < 2 {
+			continue
+		}
+		ppid, _ := strconv.ParseUint(f[1], 10, 32)
+		out = append(out, Proc{PID: uint32(pid), PPID: uint32(ppid), Name: s[i+1 : j]})
+	}
+	return out, nil
+}
+
+func (osState) details(t *tracked) {
+	base := "/proc/" + strconv.Itoa(int(t.PID))
+	if exe, err := os.Readlink(base + "/exe"); err == nil {
+		t.Exe = exe
+		t.Name = filepath.Base(exe)
+	}
+	if b, err := os.ReadFile(base + "/cmdline"); err == nil {
+		args := strings.Split(strings.TrimRight(string(b), "\x00"), "\x00")
+		for i, a := range args {
+			if a == "" || bytes.ContainsAny([]byte(a), " \t'\"$`\\|&;<>()") {
+				args[i] = "'" + strings.ReplaceAll(a, "'", `'\''`) + "'"
+			}
+		}
+		t.Cmdline = strings.Join(args, " ")
+	}
+}
+
+// Exit codes of processes that are not our children are not readable.
+func (osState) exited(t *tracked, present bool) (int, bool, bool) { return 0, false, !present }
+
+func (osState) release(*tracked) {}
+
+func cwd(pid uint32) string {
+	s, _ := os.Readlink("/proc/" + strconv.Itoa(int(pid)) + "/cwd")
+	return s
+}
