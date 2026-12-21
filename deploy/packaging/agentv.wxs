@@ -1,0 +1,34 @@
+<!--
+  AgentV Shield MSI (WiX Toolset v5), for managed deployment (Intune, SCCM, GPO).
+  Per-machine install into Program Files; agentvd is started per user at
+  login through HKLM Run (it runs as each user, never as SYSTEM).
+
+  Build (Windows, WiX v5: dotnet tool install --global wix):
+    wix build deploy\packaging\agentv.wxs -arch x64 -d Version=0.2.0 -d BinDir=dist\npm\cli-windows-amd64\bin -o dist\agentv-0.2.0-x64.msi
+  Silent install with enrolment (MDM):
+    msiexec /i agentv-0.2.0-x64.msi /qn
+    then per user: agentv team join https://shield.example.com --token ase_...
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="AgentV Shield" Manufacturer="AgentV Shield" Version="$(var.Version)"
+           UpgradeCode="6B0E8D2A-3C1F-4B7E-9A55-2F4D8C1E7A30" Scope="perMachine" Compressed="yes">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of AgentV Shield is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="AgentV Shield">
+        <Component Id="Binaries" Guid="*">
+          <File Id="agentvd" Source="$(var.BinDir)\agentvd.exe" KeyPath="yes" />
+          <File Id="agentv" Source="$(var.BinDir)\agentv.exe" />
+          <Environment Id="PathEntry" Name="PATH" Value="[INSTALLFOLDER]" Action="set" Part="last" System="yes" />
+          <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="AgentVShield"
+                         Type="string" Value="&quot;[INSTALLFOLDER]agentvd.exe&quot;" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="AgentV Shield">
+      <ComponentRef Id="Binaries" />
+    </Feature>
+  </Package>
+</Wix>

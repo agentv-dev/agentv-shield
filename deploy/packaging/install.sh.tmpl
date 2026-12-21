@@ -1,0 +1,71 @@
+#!/bin/sh
+# AgentV Shield installer for macOS and Linux (version {{.Version}}).
+#   curl -fsSL {{.BaseURL}}/install.sh | sh
+# Installs agentvd and agentv into ~/.local/bin (or $AGENTV_BIN),
+# without root. Checks the download against SHA256SUMS, and SHA256SUMS
+# against the AgentV Shield release key when OpenSSL 3 is available.
+set -eu
+
+VERSION="{{.Version}}"
+BASE="${AGENTV_BASE_URL:-{{.BaseURL}}}"
+BIN="${AGENTV_BIN:-$HOME/.local/bin}"
+PUBKEY_PEM='{{.PubPEM}}'
+
+say() { printf '%s\n' "$*"; }
+fail() { say "error: $*" >&2; exit 1; }
+
+case "$(uname -s)" in
+  Linux) os=linux ;;
+  Darwin) os=darwin ;;
+  *) fail "unsupported system $(uname -s); on Windows use install.ps1" ;;
+esac
+case "$(uname -m)" in
+  x86_64|amd64) arch=amd64 ;;
+  arm64|aarch64) arch=arm64 ;;
+  *) fail "unsupported CPU $(uname -m)" ;;
+esac
+command -v curl >/dev/null 2>&1 || fail "curl is required"
+case "$BASE" in https://*|http://127.0.0.1*) ;; *) fail "release URL must be https" ;; esac
+
+name="agentv_${VERSION}_${os}_${arch}.tar.gz"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT INT TERM
+
+say "Downloading AgentV Shield $VERSION for $os/$arch..."
+curl -fsSL -o "$tmp/$name" "$BASE/$name"
+curl -fsSL -o "$tmp/SHA256SUMS" "$BASE/SHA256SUMS"
+curl -fsSL -o "$tmp/SHA256SUMS.sig" "$BASE/SHA256SUMS.sig" || true
+
+# Ed25519 verification needs OpenSSL 3 (macOS ships LibreSSL, which cannot).
+if [ -n "$PUBKEY_PEM" ] && [ -s "$tmp/SHA256SUMS.sig" ] && openssl version 2>/dev/null | grep -q '^OpenSSL [3-9]'; then
+  printf '%s\n' "$PUBKEY_PEM" > "$tmp/release.pem"
+  awk '{print $4}' "$tmp/SHA256SUMS.sig" | openssl base64 -d -A > "$tmp/sig.bin"
+  if openssl pkeyutl -verify -pubin -inkey "$tmp/release.pem" -rawin -in "$tmp/SHA256SUMS" -sigfile "$tmp/sig.bin" >/dev/null 2>&1; then
+    say "Release signature verified."
+  else
+    fail "SHA256SUMS signature does not verify: not installing"
+  fi
+else
+  say "note: signature not checked (needs OpenSSL 3); checksum only. 'agentv update --check' verifies signed releases."
+fi
+
+want="$(grep "  $name\$" "$tmp/SHA256SUMS" | cut -d' ' -f1)"
+[ -n "$want" ] || fail "$name is not listed in SHA256SUMS"
+if command -v sha256sum >/dev/null 2>&1; then got="$(sha256sum "$tmp/$name" | cut -d' ' -f1)"
+else got="$(shasum -a 256 "$tmp/$name" | cut -d' ' -f1)"; fi
+[ "$want" = "$got" ] || fail "checksum mismatch for $name"
+
+mkdir -p "$BIN"
+tar -xzf "$tmp/$name" -C "$tmp" agentvd agentv
+cp "$tmp/agentvd" "$tmp/agentv" "$BIN/"
+chmod 0755 "$BIN/agentvd" "$BIN/agentv"
+say "Installed into $BIN."
+case ":$PATH:" in *":$BIN:"*) ;; *) say "Add $BIN to your PATH (for example in ~/.profile)." ;; esac
+
+if [ "${AGENTV_NO_SERVICE:-}" = "" ]; then
+  "$BIN/agentv" service install && say "agentvd starts at login."
+  nohup "$BIN/agentvd" >/dev/null 2>&1 &
+fi
+say ""
+say "Next: agentv setup claude-code   (or: agentv run -- <your agent>)"
+say "      agentv doctor"

@@ -1,0 +1,12 @@
+# systemd user unit (installed by the .deb/.rpm). Enable it per user:
+#   systemctl --user enable --now agentv
+[Unit]
+Description=AgentV Shield daemon (watches AI coding agents)
+
+[Service]
+ExecStart=/usr/bin/agentvd
+Restart=on-failure
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

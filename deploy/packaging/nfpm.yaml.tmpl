@@ -1,0 +1,26 @@
+# .deb / .rpm package definition for nfpm (https://nfpm.goreleaser.com),
+# generated per architecture by tools/release:
+#   nfpm package -f nfpm-{{.Arch}}.yaml -p deb -t dist/
+#   nfpm package -f nfpm-{{.Arch}}.yaml -p rpm -t dist/
+name: agentv
+arch: {{.Arch}}
+platform: linux
+version: {{.Version}}
+section: utils
+priority: optional
+maintainer: AgentV Shield <security@agentv.invalid>
+description: |
+  Watches what AI coding agents do on your machine: logs normal activity,
+  warns on unusual actions and can pause dangerous ones.
+homepage: {{.Homepage}}
+license: Apache-2.0
+contents:
+  - src: {{.Dir}}/agentvd
+    dst: /usr/bin/agentvd
+    file_info: {mode: 0755}
+  - src: {{.Dir}}/agentv
+    dst: /usr/bin/agentv
+    file_info: {mode: 0755}
+  - src: deploy/packaging/agentv.service
+    dst: /usr/lib/systemd/user/agentv.service
+    file_info: {mode: 0644}

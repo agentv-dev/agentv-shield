@@ -1,0 +1,52 @@
+# AgentV Shield installer for Windows (version {{.Version}}).
+#   irm {{.BaseURL}}/install.ps1 | iex
+# Installs agentvd and agentv into %LOCALAPPDATA%\Programs\AgentVShield
+# (no admin rights), adds that folder to your PATH and starts agentvd at
+# login. Checks the download against SHA256SUMS. Windows PowerShell has no
+# Ed25519, so the release signature is checked by the installed binary
+# (`agentv update --check` verifies the signed manifest).
+$ErrorActionPreference = "Stop"
+$Version = "{{.Version}}"
+$Base = if ($env:AGENTV_BASE_URL) { $env:AGENTV_BASE_URL } else { "{{.BaseURL}}" }
+$Bin = if ($env:AGENTV_BIN) { $env:AGENTV_BIN } else { Join-Path $env:LOCALAPPDATA "Programs\AgentVShield" }
+if (-not ($Base.StartsWith("https://") -or $Base.StartsWith("http://127.0.0.1"))) { throw "release URL must be https" }
+
+$arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "amd64" }
+$name = "agentv_${Version}_windows_$arch.zip"
+$tmp = Join-Path ([IO.Path]::GetTempPath()) ("agentv-" + [guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory $tmp | Out-Null
+try {
+  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+  Write-Host "Downloading AgentV Shield $Version for windows/$arch..."
+  Invoke-WebRequest -UseBasicParsing "$Base/$name" -OutFile "$tmp\$name"
+  Invoke-WebRequest -UseBasicParsing "$Base/SHA256SUMS" -OutFile "$tmp\SHA256SUMS"
+  $line = Get-Content "$tmp\SHA256SUMS" | Where-Object { $_ -match ("  " + [regex]::Escape($name) + "$") }
+  if (-not $line) { throw "$name is not listed in SHA256SUMS" }
+  $want = ($line -split " ")[0]
+  $got = (Get-FileHash "$tmp\$name" -Algorithm SHA256).Hash.ToLower()
+  if ($want -ne $got) { throw "checksum mismatch for $name" }
+
+  Expand-Archive "$tmp\$name" -DestinationPath "$tmp\x"
+  New-Item -ItemType Directory -Force $Bin | Out-Null
+  Get-Process agentvd -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$Bin\*" } | Stop-Process -Force
+  Copy-Item "$tmp\x\agentvd.exe", "$tmp\x\agentv.exe" $Bin -Force
+  foreach ($exe in "agentvd.exe", "agentv.exe") {
+    $sig = Get-AuthenticodeSignature (Join-Path $Bin $exe)
+    if ($sig.Status -ne "Valid") { Write-Host "note: $exe is not Authenticode-signed ($($sig.Status))." }
+  }
+  $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+  if (-not $userPath) { $userPath = "" }
+  if (-not $env:AGENTV_NO_PATH -and ($userPath -split ";") -notcontains $Bin) {
+    [Environment]::SetEnvironmentVariable("Path", ($userPath.TrimEnd(";") + ";" + $Bin).TrimStart(";"), "User")
+    Write-Host "Added $Bin to your PATH (new terminals)."
+  }
+  if (-not $env:AGENTV_NO_SERVICE) {
+    & "$Bin\agentv.exe" service install
+    Start-Process "$Bin\agentvd.exe" -WindowStyle Hidden
+  }
+  Write-Host "Installed AgentV Shield $Version into $Bin."
+  Write-Host "Next: agentv setup claude-code   (or: agentv run -- <your agent>)"
+  Write-Host "      agentv doctor"
+} finally {
+  Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+}
