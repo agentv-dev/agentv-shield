@@ -157,7 +157,8 @@ func TestStreamingIsNotBuffered(t *testing.T) {
 	rest, rerr := io.ReadAll(br)
 	resp.Body.Close()
 	if rerr != nil || !strings.Contains(string(rest), "message_delta") {
-		t.Fatalf("client did not get the final event: %q %v", rest, rerr)
+		r := h.next(t)
+		t.Fatalf("client did not get the final event: %q %v; gateway err=%q bytesDown=%d", rest, rerr, r.Err, r.BytesDown)
 	}
 	r := h.next(t)
 	if r.Res.Usage.Output != 7 || r.Res.StopReason != "end_turn" {
