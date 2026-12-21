@@ -1,0 +1,8 @@
+//go:build !windows
+
+package service
+
+import "errors"
+
+func installWindows(string) (string, error) { return "", errors.New("not windows") }
+func uninstallWindows() error               { return errors.New("not windows") }
