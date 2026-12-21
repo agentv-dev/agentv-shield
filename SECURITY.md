@@ -51,4 +51,14 @@ Only the latest release on the stable channel receives security fixes. `agentv u
 
 ## Verifying releases
 
-Every release file is signed (Ed25519) and listed with its SHA-256 in `SHA256SUMS`. The installers and `agentv update` check signatures automatically. Windows and macOS binaries are also code-signed by the publisher.
+Every release file is signed (Ed25519) and listed with its SHA-256 in `SHA256SUMS`. The installers and `agentv update` check signatures automatically.
+
+Release signing public key (key id `01b377f26a12d08e`):
+
+```
+j6PxQwt7dwHltkFzxlqF0KCS2XOxar7JzQSXR65O2Hk=
+```
+
+This key is built into every binary. If a release is ever signed with a different key, treat it as untrusted and report it.
+
+Windows and macOS code signing (Authenticode, Apple Developer ID) is not set up yet, so first runs show an "unknown publisher" warning.
