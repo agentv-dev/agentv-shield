@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>AgentV Shield — action paused</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="pause-body">
+  <p class="pausebox muted" id="p-loading" role="status">Loading the paused action…</p>
+  <main class="pausebox" id="pause-main" aria-labelledby="p-title" hidden>
+    <header>
+      <img src="shield.svg" alt="" width="28" height="28">
+      <div>
+        <h1 id="p-title">Action paused</h1>
+        <p class="muted" id="p-sub"></p>
+      </div>
+      <div class="countdown" id="p-count" role="timer" aria-live="off"></div>
+    </header>
+    <p class="lede" id="p-what"></p>
+    <pre class="target-full" id="p-target"></pre>
+    <div id="p-rules"></div>
+    <p class="muted" id="p-queue"></p>
+    <div class="choices">
+      <button id="b-stop" class="danger" title="Esc or S"><u>S</u>top</button>
+      <button id="b-once" title="Alt+A"><u>A</u>llow once</button>
+      <span class="always">
+        <button id="b-always" title="Alt+W">Always allo<u>w</u></button>
+        <select id="b-scope" aria-label="Always allow scope">
+          <option value="target">this exact action</option>
+          <option value="workspace">this rule in this workspace</option>
+        </select>
+      </span>
+    </div>
+    <p class="muted keys">Keys: Esc or S stop · Alt+A allow once · Alt+W always allow. Allowing only lifts AgentV Shield's hold; the agent's own permission prompts still apply.</p>
+    <p class="error" id="p-error" role="alert"></p>
+  </main>
+  <script src="common.js"></script>
+  <script src="pause.js"></script>
+</body>
+</html>

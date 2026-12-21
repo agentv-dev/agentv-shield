@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AgentV Shield</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <nav class="side" aria-label="Sections">
+      <div class="brand"><img src="shield.svg" alt="" width="22" height="22"><span>AgentV Shield</span></div>
+      <button class="nav active" data-view="overview" aria-current="page" title="Overview (Ctrl+1)">Overview</button>
+      <button class="nav" data-view="activity" title="Activity (Ctrl+2)">Activity <span class="count" id="nav-flags" hidden></span></button>
+      <button class="nav" data-view="sessions" title="Sessions (Ctrl+3)">Sessions</button>
+      <button class="nav" data-view="rules" title="Rules (Ctrl+4)">Rules</button>
+      <button class="nav" data-view="settings" title="Settings (Ctrl+5)">Settings</button>
+      <div class="conn" id="conn" role="status"><span class="dot"></span><span id="conn-text">Connecting…</span></div>
+    </nav>
+
+    <main>
+      <div class="banner" id="offline" role="alert" hidden>
+        <strong>The AgentV Shield daemon isn't running.</strong>
+        Nothing is being recorded right now. Start it with <code>agentv daemon</code>, or run <code>agentv doctor</code> to see what's wrong.
+        <span class="muted" id="offline-retry">Retrying automatically…</span>
+      </div>
+      <!-- Overview -->
+      <section id="view-overview" class="view active" aria-labelledby="h-overview">
+        <header class="vhead">
+          <h1 id="h-overview">Today</h1>
+          <span id="state-badge" class="badge">—</span>
+        </header>
+        <div class="tiles">
+          <div class="tile"><div class="label">Events</div><div class="value" id="t-events">—</div></div>
+          <div class="tile warn"><div class="label">Warnings</div><div class="value" id="t-warn">—</div></div>
+          <div class="tile pause"><div class="label">Paused</div><div class="value" id="t-pause">—</div></div>
+          <div class="tile"><div class="label">Sessions</div><div class="value" id="t-sessions">—</div></div>
+          <div class="tile"><div class="label">LLM spend</div><div class="value" id="t-spend">—</div><div class="sub" id="t-tokens"></div></div>
+        </div>
+        <div class="cols">
+          <div class="panel">
+            <h2>Today's flags</h2>
+            <ol id="flags" class="list"></ol>
+            <p class="empty" id="flags-empty" hidden>Nothing flagged today. Agents are being watched; warnings will appear here.</p>
+          </div>
+          <div class="panel">
+            <h2>Spend by model</h2>
+            <table class="kv" id="spend"></table>
+            <p class="empty" id="spend-empty" hidden>No LLM calls seen today. Route an agent through the gateway with <code>agentv setup</code>.</p>
+            <h2>Daemon</h2>
+            <table class="kv" id="daemon"></table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Activity -->
+      <section id="view-activity" class="view" aria-labelledby="h-activity">
+        <header class="vhead">
+          <h1 id="h-activity">Activity</h1>
+          <div class="filters">
+            <label>Severity
+              <select id="f-sev"><option value="">All</option><option value="warn">Warn and above</option><option value="pause">Paused</option></select>
+            </label>
+            <label>Agent <select id="f-agent"><option value="">All</option></select></label>
+            <label class="grow">Search <input id="f-text" type="search" placeholder="target, rule, tool"></label>
+            <button id="f-live" class="toggle on" aria-pressed="true">Live</button>
+          </div>
+        </header>
+        <div class="split">
+          <div class="tablewrap">
+            <table class="events feedtable">
+              <colgroup><col class="c-time"><col class="c-agent"><col class="c-action"><col><col class="c-flag"></colgroup>
+              <thead><tr><th>Time</th><th>Agent</th><th>Action</th><th>Target</th><th>Flag</th></tr></thead>
+              <tbody id="feed"></tbody>
+            </table>
+            <p class="empty pad" id="feed-empty" hidden></p>
+          </div>
+          <aside class="detail" id="detail" aria-live="polite"><p class="empty">Select an event to see what happened and why.</p></aside>
+        </div>
+      </section>
+
+      <!-- Sessions -->
+      <section id="view-sessions" class="view" aria-labelledby="h-sessions">
+        <header class="vhead"><h1 id="h-sessions">Sessions</h1><span class="hint">Last 7 days · ← → step through a replay</span></header>
+        <div class="split">
+          <div class="tablewrap narrow">
+            <table class="events">
+              <thead><tr><th>Last active</th><th>Agent</th><th>Events</th><th>Flags</th><th>Cost</th></tr></thead>
+              <tbody id="sessions"></tbody>
+            </table>
+          </div>
+          <div class="timeline-wrap">
+            <div class="replay" id="replay" hidden>
+              <button id="r-first" title="First step">⏮</button>
+              <button id="r-prev" title="Previous step (←)">◀</button>
+              <button id="r-play" title="Play / pause">▶ Replay</button>
+              <button id="r-next" title="Next step (→)">▶</button>
+              <span id="r-pos"></span>
+            </div>
+            <ol class="timeline" id="timeline"><li class="empty">Pick a session to replay what the agent did, step by step.</li></ol>
+          </div>
+        </div>
+      </section>
+
+      <!-- Rules -->
+      <section id="view-rules" class="view" aria-labelledby="h-rules">
+        <header class="vhead"><h1 id="h-rules">Rules</h1>
+          <span class="hint">Watch logs and warns. Enforce lets a <em>pause</em>-severity rule hold the action until you decide.</span></header>
+        <div class="filters"><label class="grow">Find a rule <input id="r-filter" type="search" placeholder="id or description"></label></div>
+        <table class="rules"><thead><tr><th>Rule</th><th>Severity</th><th>Mode</th></tr></thead><tbody id="rules"></tbody></table>
+      </section>
+
+      <!-- Settings -->
+      <section id="view-settings" class="view" aria-labelledby="h-settings">
+        <header class="vhead"><h1 id="h-settings">Settings</h1></header>
+        <form id="settings" class="settings">
+          <fieldset>
+            <legend>Paused actions</legend>
+            <label>Wait for my decision for <input id="s-timeout" type="number" min="5" max="600" required> seconds, then
+              <select id="s-action"><option value="stop">stop the action</option><option value="allow">let it run</option></select></label>
+            <p class="note" id="s-hooknote"></p>
+          </fieldset>
+          <fieldset>
+            <legend>History</legend>
+            <label>Keep events for <input id="s-retention" type="number" min="1" max="3650" required> days</label>
+            <p class="note">Older events are removed once a day. The tamper-evident chain stays verifiable after removal.</p>
+          </fieldset>
+          <fieldset>
+            <legend>Package checks</legend>
+            <label class="check"><input id="s-supply" type="checkbox"> Look up packages agents install</label>
+            <p class="note">Asks the package's own registry (npm, PyPI, crates.io, Go proxy, RubyGems, Packagist, Homebrew) and OSV.dev whether it exists, how old and popular it is, and whether it is known to be malicious. Only the package name and pinned version are sent. Off: only offline checks (look-alike names, installs from URLs) run.</p>
+          </fieldset>
+          <fieldset>
+            <legend>Trusted domains</legend>
+            <p class="note">Uploads to these never trigger exfiltration rules. One per line; subdomains included.</p>
+            <textarea id="s-trusted" rows="4" spellcheck="false"></textarea>
+          </fieldset>
+          <fieldset>
+            <legend>Never inspect (TLS bypass)</legend>
+            <p class="note">The gateway tunnels these without decrypting them (metadata only).</p>
+            <textarea id="s-bypass" rows="3" spellcheck="false"></textarea>
+          </fieldset>
+          <div class="actions"><button type="submit" class="primary" id="s-save">Save settings</button><span id="s-status" role="status"></span></div>
+        </form>
+
+        <div class="panel">
+          <h2>Always-allowed actions</h2>
+          <table class="events"><thead><tr><th>Rule</th><th>Scope</th><th>Added</th><th></th></tr></thead><tbody id="allow"></tbody></table>
+          <p class="empty" id="allow-empty" hidden>None. Choose “Always allow” in a pause dialog to add one.</p>
+          <p class="note warn-text" id="allow-rejected" hidden></p>
+        </div>
+
+        <div class="panel">
+          <h2>Gateway certificate</h2>
+          <p class="note">The local CA can only vouch for LLM provider domains. Agents set up with <code>agentv setup</code> trust it on their own; installing it in Windows is needed for VS Code extensions such as Copilot.</p>
+          <div class="actions">
+            <button id="ca-status">Show status</button>
+            <button id="ca-install">Install for my user…</button>
+            <button id="ca-uninstall" class="quiet-danger">Uninstall</button>
+          </div>
+          <pre id="ca-out" class="out" hidden></pre>
+        </div>
+
+        <div class="panel">
+          <h2>Privacy</h2>
+          <p id="p-stored"></p>
+          <table class="kv"><tr><th>Data folder</th><td id="p-dir"></td></tr><tr><th>Team dashboard</th><td id="p-team"></td></tr></table>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script src="common.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
