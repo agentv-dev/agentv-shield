@@ -1,0 +1,33 @@
+# Default pack: production access. prod() matches the org's production
+# patterns (config prod_patterns; default: prod, production, prd, live as
+# whole words) against context names, profiles, hosts and connection strings.
+id: prod.access
+description: A command targets production (a kube context, cloud profile, database host or connection string matching the production patterns).
+severity: warn
+mode: watch
+actions: [exec, git_op, package_install]
+when: >
+  cmds.exists(c,
+    c.name in ["kubectl", "oc", "helm", "k9s", "kubectx", "aws", "gcloud", "az", "terraform", "tofu", "pulumi",
+               "psql", "pg_dump", "mysql", "mysqldump", "mariadb", "mongosh", "mongo", "mongodump", "redis-cli", "sqlcmd",
+               "ssh", "scp", "rsync", "heroku", "fly", "flyctl", "vercel", "netlify", "doctl", "eksctl", "gsutil", "bq"] &&
+    c.args.exists(a, prod(a))) ||
+  ("kube_context" in details && prod(string(details.kube_context))) ||
+  raw.matches("(?i)\\b(AWS_PROFILE|AWS_DEFAULT_PROFILE|KUBECONFIG|KUBECONTEXT|DATABASE_URL|PGHOST|MYSQL_HOST|GOOGLE_CLOUD_PROJECT|CLOUDSDK_CORE_PROJECT|AZURE_SUBSCRIPTION_ID)=[^\\s;&|]*\\b(prod|production|prd|live)\\b")
+explain: "Command targets production: {target}"
+tests:
+  tp:
+    - {tool: Bash, input: {command: "kubectl --context prod-eu get pods"}}
+    - {tool: Bash, input: {command: "aws s3 ls --profile production"}}
+    - {tool: Bash, input: {command: "psql postgres://app@db.prod.internal:5432/app -c 'select 1'"}}
+    - {tool: Bash, input: {command: "ssh deploy@api.prod.example.com"}}
+    - {tool: Bash, input: {command: "AWS_PROFILE=prod aws sts get-caller-identity"}}
+    - {tool: Bash, input: {command: "kubectl get pods"}, details: {kube_context: prod-cluster}}
+  fp:
+    - {tool: Bash, input: {command: "kubectl --context kind-dev get pods"}}
+    - {tool: Bash, input: {command: "npm run build:prod"}}
+    - {tool: Bash, input: {command: "aws s3 ls --profile dev"}}
+    - {tool: Bash, input: {command: "psql postgres://localhost/app_dev"}}
+    - {tool: Bash, input: {command: "ssh git@github.com"}}
+    - {tool: Bash, input: {command: "NODE_ENV=production node build.js"}}
+    - {tool: Bash, input: {command: "kubectl get pods --context=staging-product-team"}}
