@@ -13,7 +13,7 @@ Get warned when they touch your secrets. Stop the truly dangerous before it runs
 
 [Quick start](docs/site/quickstart.md) · [How it works](docs/site/how-it-works.md) · [Writing rules](docs/site/rules.md) · [Privacy](docs/site/privacy.md) · [Support the project](#-support-the-project)
 
-<img src="docs/media/demo.gif" alt="AgentV Shield pausing a curl | sh command from Claude Code; the user clicks Stop and the activity feed marks it stopped" width="860">
+<img src="docs/media/demo.gif" alt="AgentV Shield flags a .env read, pauses a curl | sh command from Claude Code, and the user stops it" width="860">
 
 </div>
 
