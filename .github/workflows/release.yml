@@ -136,6 +136,7 @@ jobs:
           GH_TOKEN: ${{ vars.RELEASES_REPO && secrets.RELEASES_TOKEN || github.token }}
         run: |
           pre=""; [ "${{ needs.build.outputs.channel }}" = "beta" ] && pre="--prerelease"
-          gh release create "$GITHUB_REF_NAME" $pre --repo "${{ vars.RELEASES_REPO || github.repository }}" --title "AgentV Shield $GITHUB_REF_NAME" \
-            dist/*.zip dist/*.tar.gz dist/*.cdx.json dist/*.deb dist/*.rpm dist/*.msi dist/SHA256SUMS dist/SHA256SUMS.sig \
-            dist/*.json dist/*.json.sig dist/install.sh dist/install.ps1
+          # *.json also matches the *.cdx.json SBOMs; upload each file once.
+          mapfile -t files < <(ls -1 dist/*.zip dist/*.tar.gz dist/*.cdx.json dist/*.deb dist/*.rpm dist/*.msi dist/SHA256SUMS dist/SHA256SUMS.sig \
+            dist/*.json dist/*.json.sig dist/install.sh dist/install.ps1 2>/dev/null | sort -u)
+          gh release create "$GITHUB_REF_NAME" $pre --repo "${{ vars.RELEASES_REPO || github.repository }}" --title "AgentV Shield $GITHUB_REF_NAME" "${files[@]}"
