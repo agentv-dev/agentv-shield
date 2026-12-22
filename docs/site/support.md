@@ -13,6 +13,7 @@ AgentV Shield is **free and open source** under the Apache-2.0 licence. Every fe
 
 AgentV Shield is maintained by an independent developer. Sponsorship pays for maintenance, new agent integrations, testing on more platforms and code-signing certificates (which remove the Windows and macOS "unknown publisher" warnings).
 
+- **Buy me a coffee** at [buymeacoffee.com/agentvb](https://buymeacoffee.com/agentvb) for a one-off tip.
 - **Sponsor** through the *Sponsor* button on the GitHub repository.
 - **Star** the repository and share it with your team.
 - **Contribute** a detection rule: rules are short YAML files with built-in tests ([writing rules](rules.html)).
