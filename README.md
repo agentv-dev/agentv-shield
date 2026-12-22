@@ -31,6 +31,12 @@ AI coding agents now run shell commands, read and write files, install packages 
 
 You wouldn't run unknown software without antivirus. AgentV Shield is that layer for AI agents.
 
+## What it looks like
+
+<img src="docs/media/app-screenshot.png" alt="AgentV Shield desktop app: today's overview with flags and LLM spend, the Action paused dialog for curl | sh, the Sessions list with cost per session, and the Rules list" width="100%">
+
+<sub>Real Claude Code sessions in a demo project: a stopped <code>curl | sh</code>, warnings for a force-push, a made-up package, a secret sent to the LLM and a <code>.env</code> read, plus token spend.</sub>
+
 ## What it does
 
 | | |
