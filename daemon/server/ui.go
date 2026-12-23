@@ -251,3 +251,19 @@ func (a *AdminHandler) ruleMode(w http.ResponseWriter, r *http.Request) {
 	a.changed(what, by)
 	writeJSON(w, map[string]string{"status": "ok"})
 }
+
+// eventsClear deletes the recorded history. The deletion itself is recorded.
+func (a *AdminHandler) eventsClear(w http.ResponseWriter, r *http.Request) {
+	const what = "delete all recorded activity"
+	by, ok := a.mayChange(w, r, what)
+	if !ok {
+		return
+	}
+	n, err := a.Store.Clear()
+	if err != nil {
+		http.Error(w, "could not delete: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	a.changed(what, by)
+	writeJSON(w, map[string]int64{"deleted": n})
+}

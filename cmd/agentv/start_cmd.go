@@ -53,6 +53,14 @@ func startDaemon(dir string, c *client.Client) error {
 		}
 		select {
 		case <-ended:
+			// Someone else (the tray app, an update) may have started one
+			// at the same moment; ours then ends, and that is fine.
+			for i := 0; i < 20; i++ {
+				if daemonUp(c) {
+					return nil
+				}
+				time.Sleep(100 * time.Millisecond)
+			}
 			// Ask again, listening this time: a detached agentvd has no
 			// output, and it will stop for the same reason.
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -96,6 +104,35 @@ func cmdStart() error {
 			fmt.Fprintln(os.Stderr, "note: the tray app did not start:", err)
 		}
 	}
+	return nil
+}
+
+// cmdStop ends AgentV Shield until the next login or `agentv start`.
+func cmdStop() error {
+	dir, err := binDir()
+	if err != nil {
+		return err
+	}
+	c, err := newClient()
+	if err != nil {
+		return err
+	}
+	up := daemonUp(c)
+	if up {
+		if err := c.Send("POST", "/v1/shutdown", map[string]string{"reason": "agentv stop"}, nil); err != nil {
+			return err
+		}
+	}
+	// Before the tray app notices and starts the service again.
+	if t := service.TrayPath(dir); t != "" && trayRunning(t) {
+		_ = exec.Command(t, "--quit").Run()
+	}
+	if up {
+		if err := waitStopped(c); err != nil {
+			return err
+		}
+	}
+	fmt.Println("AgentV Shield is stopped: agents are not watched. It starts again at the next login, or with: agentv start")
 	return nil
 }
 
@@ -176,7 +213,7 @@ func restartTray(dir string, was bool) {
 	fmt.Println("Restarted the tray app.")
 }
 
-var commands = []string{"open", "status", "events", "doctor", "setup", "unsetup", "run", "rules", "start", "update", "uninstall",
+var commands = []string{"open", "status", "events", "doctor", "setup", "unsetup", "run", "export", "rules", "start", "stop", "update", "uninstall",
 	"ca", "mcp", "verify", "team", "daemon", "service", "version", "help"}
 
 // closest suggests a command for a typo (at most two edits away).

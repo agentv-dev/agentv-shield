@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"runtime"
+	"slices"
 	"strconv"
 	"time"
 
@@ -51,6 +52,8 @@ type AdminHandler struct {
 	CheckChanger func(c net.Conn) (string, error)
 	// OnChange, if set, records an accepted or refused change.
 	OnChange func(Change)
+	// Problems lists what does not work, in words for the user.
+	Problems func() []string
 }
 
 // Change is a request to change how AgentV Shield protects the user.
@@ -96,6 +99,8 @@ func (a *AdminHandler) Routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/status", a.status)
 	mux.HandleFunc("GET /v1/events", a.events)
+	mux.HandleFunc("DELETE /v1/events", a.eventsClear)
+	mux.HandleFunc("GET /v1/export", a.export)
 	mux.HandleFunc("GET /v1/verify", a.verify)
 	mux.HandleFunc("GET /v1/rules", a.rules)
 	mux.HandleFunc("POST /v1/team/sync", a.teamSync)
@@ -129,6 +134,7 @@ type Status struct {
 	Gateway   *GatewayStatus `json:"gateway,omitempty"`
 	Memory    MemStatus      `json:"memory"`
 	UIClients int            `json:"ui_clients"`
+	Problems  []string       `json:"problems,omitempty"`
 }
 
 // MemStatus is the Go runtime's view of the daemon's memory.
@@ -183,6 +189,9 @@ func (a *AdminHandler) status(w http.ResponseWriter, r *http.Request) {
 	if a.Broker != nil {
 		out.UIClients = a.Broker.UIClients()
 	}
+	if a.Problems != nil {
+		out.Problems = a.Problems()
+	}
 	var ms runtime.MemStats
 	runtime.ReadMemStats(&ms)
 	mb := func(b uint64) float64 { return float64(b*10/(1<<20)) / 10 }
@@ -221,6 +230,11 @@ func (a *AdminHandler) verify(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, res)
 }
 
+func canPause(r engine.Rule) bool {
+	return r.Severity == "pause" && (len(r.Actions) == 0 ||
+		slices.ContainsFunc(r.Actions, func(a string) bool { return a != string(event.NetRequest) && a != string(event.LLMCall) }))
+}
+
 func (a *AdminHandler) rules(w http.ResponseWriter, r *http.Request) {
 	type rr struct {
 		ID          string `json:"id"`
@@ -228,10 +242,13 @@ func (a *AdminHandler) rules(w http.ResponseWriter, r *http.Request) {
 		Severity    string `json:"severity"`
 		Mode        string `json:"mode"`
 		Managed     bool   `json:"managed,omitempty"`
+		// CanPause is false for warnings, and for rules about network
+		// requests, which the gateway sees but cannot hold.
+		CanPause bool `json:"can_pause"`
 	}
 	var out []rr
 	for _, x := range a.Rules() {
-		out = append(out, rr{x.ID, x.Description, x.Severity, x.Mode, a.Managed != nil && a.Managed(x.ID)})
+		out = append(out, rr{x.ID, x.Description, x.Severity, x.Mode, a.Managed != nil && a.Managed(x.ID), canPause(x)})
 	}
 	writeJSON(w, out)
 }
@@ -273,4 +290,31 @@ func (a *AdminHandler) shutdown(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusAccepted)
 	go a.Shutdown(in.Reason)
+}
+
+// ExportPage is the number of events in one page of /v1/export.
+const ExportPage = 1000
+
+// Export is one page of the full history, oldest first. Next is the value
+// of "after" for the following page; 0 means there is none.
+type Export struct {
+	Events []event.Event `json:"events"`
+	Next   int64         `json:"next"`
+}
+
+func (a *AdminHandler) export(w http.ResponseWriter, r *http.Request) {
+	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+	evs, last, err := a.Store.After(after, ExportPage)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	out := Export{Events: evs}
+	if len(evs) == ExportPage {
+		out.Next = last
+	}
+	if out.Events == nil {
+		out.Events = []event.Event{}
+	}
+	writeJSON(w, out)
 }
