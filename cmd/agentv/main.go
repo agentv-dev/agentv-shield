@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"text/tabwriter"
@@ -33,9 +35,37 @@ import (
 	"github.com/agentv-dev/agentv-shield/team"
 )
 
-const usage = `agentv — antivirus for AI coding agents
+const usage = `agentv — see and control what AI coding agents do on this computer
+
+Everyday:
+  agentv open                 open the window (activity, sessions, rules, settings)
+  agentv status               is it running, and what happened today
+  agentv events               recent activity; add --severity warn for flags only
+  agentv doctor               check the setup and say how to fix it
+
+Connect an agent:
+  agentv setup                find your agents and show how to connect each
+  agentv setup claude-code    connect Claude Code
+  agentv run -- <command>     run any other agent under supervision
+
+Control:
+  agentv rules list           show the rules
+  agentv rules mode <id> enforce|watch
+                              pause that action for your decision, or only warn
+
+Manage:
+  agentv start                start AgentV Shield now
+  agentv update               install the newest signed release
+  agentv uninstall            remove everything it changed
+
+More commands (gateway, MCP, teams, CA): agentv help all
+`
+
+const usageAll = `agentv — antivirus for AI coding agents
 
 Usage:
+  agentv start                        start agentvd and the tray app now
+  agentv open [VIEW]                  open the window: overview|activity|sessions|rules|settings
   agentv status [--json]              daemon state and today's activity
   agentv events [flags]               list recorded events (newest first)
       --severity log|warn|pause  --session ID  --agent NAME  --since 24h  --limit 50  --json
@@ -82,6 +112,10 @@ func main() {
 	switch os.Args[1] {
 	case "status":
 		err = cmdStatus(args)
+	case "start":
+		err = cmdStart()
+	case "open":
+		err = cmdOpen(args)
 	case "events":
 		err = cmdEvents(args)
 	case "doctor":
@@ -127,9 +161,17 @@ func main() {
 	case "version", "--version":
 		fmt.Println("agentv", daemon.Version)
 	case "help", "-h", "--help":
-		fmt.Print(usage)
+		if len(args) > 0 && (args[0] == "all" || args[0] == "--all") {
+			fmt.Print(usageAll)
+		} else {
+			fmt.Print(usage)
+		}
 	default:
-		fmt.Fprintf(os.Stderr, "unknown command %q\n\n%s", os.Args[1], usage)
+		fmt.Fprintf(os.Stderr, "agentv: unknown command %q\n", os.Args[1])
+		if c := closest(os.Args[1]); c != "" {
+			fmt.Fprintf(os.Stderr, "Did you mean: agentv %s\n", c)
+		}
+		fmt.Fprintln(os.Stderr, "See: agentv help")
 		os.Exit(2)
 	}
 	if err != nil {
@@ -463,10 +505,15 @@ func cmdService(args []string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Println("agentvd will start at login:", where)
+		fmt.Println("AgentV Shield will start at login:", where)
+		if t := service.TrayPath(filepath.Dir(agentvd)); t != "" {
+			if err := service.InstallTray(t); err != nil {
+				return fmt.Errorf("the tray app could not be set up: %w", err)
+			}
+		}
 		return nil
 	case "uninstall":
-		if err := service.Uninstall(); err != nil {
+		if err := errors.Join(service.Uninstall(), service.UninstallTray()); err != nil {
 			return err
 		}
 		fmt.Println("agentvd login registration removed.")
@@ -522,7 +569,7 @@ func cmdDoctor() error {
 
 	cfg, err := config.Load(dir)
 	if err != nil {
-		add("config", false, false, "no config yet — run `agentv daemon` once ("+err.Error()+")")
+		add("config", false, false, "not started yet — run `agentv start`")
 		cfg = &config.Config{}
 	} else {
 		add("config", true, false, filepath.Join(dir, "config.yaml"))
@@ -562,11 +609,27 @@ func cmdDoctor() error {
 		err = c.Get("/v1/status", nil, &st)
 	}
 	if err != nil {
-		add("daemon", false, false, "agentvd not reachable on "+server.AdminEndpoint(dir)+" — start it with `agentv daemon` or `agentv service install`")
+		add("daemon", false, false, "not running — run `agentv start`")
 	} else {
 		add("daemon", true, false, fmt.Sprintf("%s, up %s, %d events today", st.State, st.Uptime, st.Today.Total))
 		if st.Dropped > 0 {
 			add("event queue", false, true, fmt.Sprintf("%d events dropped (disk too slow?)", st.Dropped))
+		}
+	}
+
+	if exe, e := os.Executable(); e == nil {
+		if r, e := filepath.EvalSymlinks(exe); e == nil {
+			exe = r
+		}
+		switch t := service.TrayPath(filepath.Dir(exe)); {
+		case t == "" && runtime.GOOS == "darwin":
+			add("tray app", false, true, "not available on macOS yet: flags are in `agentv events`, and paused actions use your agent's own prompt")
+		case t == "":
+			add("tray app", false, true, "not installed: no notifications or Pause window — run the installer again to add it")
+		case !trayRunning(t):
+			add("tray app", false, true, "not running: no notifications or Pause window — run `agentv start`")
+		default:
+			add("tray app", true, false, "running")
 		}
 	}
 

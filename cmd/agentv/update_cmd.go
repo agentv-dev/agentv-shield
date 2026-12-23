@@ -32,12 +32,14 @@ func cmdUpdate(args []string) error {
 	exe, _ = filepath.EvalSymlinks(exe)
 	dir := filepath.Dir(exe)
 
+	trayWas := trayRunning(trayFile(dir))
 	if *rollback {
 		if err := update.Rollback(dir); err != nil {
 			return err
 		}
 		fmt.Println("Restored the previous version in", dir)
 		restartDaemon(dir, "rollback")
+		restartTray(dir, trayWas)
 		return nil
 	}
 	if *base == "" {
@@ -80,7 +82,16 @@ func cmdUpdate(args []string) error {
 	}
 	fmt.Printf("Installed %s in %s. `agentv update --rollback` goes back.\n", m.Version, dir)
 	restartDaemon(dir, "update to "+m.Version)
+	restartTray(dir, trayWas)
 	return nil
+}
+
+func trayFile(dir string) string {
+	n := "agentv-tray"
+	if runtime.GOOS == "windows" {
+		n += ".exe"
+	}
+	return filepath.Join(dir, n)
 }
 
 func keyID(pub []byte) string {
