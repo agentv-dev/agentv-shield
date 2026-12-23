@@ -10,12 +10,17 @@ Get warned when they touch your secrets. Stop the truly dangerous before it runs
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![CI](https://github.com/agentv-dev/agentv-shield/actions/workflows/ci.yml/badge.svg)](https://github.com/agentv-dev/agentv-shield/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/agentv-dev/agentv-shield?include_prereleases)](https://github.com/agentv-dev/agentv-shield/releases)
+[![YouTube](https://img.shields.io/badge/YouTube-%40AgentVDev-red?logo=youtube)](https://www.youtube.com/@AgentVDev)
 
 [Quick start](docs/site/quickstart.md) · [How it works](docs/site/how-it-works.md) · [Writing rules](docs/site/rules.md) · [Privacy](docs/site/privacy.md) · [Support the project](#-support-the-project)
 
 <img src="docs/media/demo.gif" alt="AgentV Shield flags a .env read, pauses a curl | sh command from Claude Code, and the user stops it" width="860">
 
-**[▶️ Watch the 2-minute video](https://www.youtube.com/shorts/MeS1QgtWT9M)**
+### ▶️ Watch the 2-minute video
+
+<a href="https://www.youtube.com/shorts/MeS1QgtWT9M"><img src="docs/media/video-thumb.jpg" alt="Play the 2-minute AgentV Shield video on YouTube" width="260"></a>
+
+**[Watch on YouTube](https://www.youtube.com/shorts/MeS1QgtWT9M)** · [More videos on our channel](https://www.youtube.com/@AgentVDev)
 
 </div>
 
