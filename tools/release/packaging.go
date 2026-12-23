@@ -14,6 +14,7 @@ type pkgData struct {
 	Version, BaseURL, Homepage, PubPEM string
 	SHA                                map[string]string // "<os>-<arch>" -> archive sha256
 	Arch, Dir                          string            // nfpm only
+	Tray                               bool              // nfpm only: the tray app is included
 }
 
 // pubPEM wraps a raw Ed25519 public key (base64) as an SPKI PEM for openssl.
@@ -63,6 +64,9 @@ func packaging(out string, d pkgData) error {
 	for _, arch := range []string{"amd64", "arm64"} {
 		n := d
 		n.Arch, n.Dir = arch, filepath.ToSlash(filepath.Join(out, "npm", "cli-linux-"+arch, "bin"))
+		if _, err := os.Stat(filepath.Join(n.Dir, "agentv-tray")); err == nil {
+			n.Tray = true
+		}
 		if err := render("nfpm.yaml.tmpl", "nfpm-"+arch+".yaml", n); err != nil {
 			return err
 		}

@@ -1,6 +1,6 @@
 # AgentV Shield installer for Windows (version {{.Version}}).
 #   irm {{.BaseURL}}/install.ps1 | iex
-# Installs agentvd and agentv into %LOCALAPPDATA%\Programs\AgentVShield
+# Installs agentvd, agentv and the tray app into %LOCALAPPDATA%\Programs\AgentVShield
 # (no admin rights), adds that folder to your PATH and starts agentvd at
 # login. Checks the download against SHA256SUMS. Windows PowerShell has no
 # Ed25519, so the release signature is checked by the installed binary
@@ -29,11 +29,20 @@ try {
   Expand-Archive "$tmp\$name" -DestinationPath "$tmp\x"
   New-Item -ItemType Directory -Force $Bin | Out-Null
   Get-Process agentvd -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$Bin\*" } | Stop-Process -Force
-  Copy-Item "$tmp\x\agentvd.exe", "$tmp\x\agentv.exe" $Bin -Force
-  foreach ($exe in "agentvd.exe", "agentv.exe") {
-    $sig = Get-AuthenticodeSignature (Join-Path $Bin $exe)
-    if ($sig.Status -ne "Valid") { Write-Host "note: $exe is not Authenticode-signed ($($sig.Status))." }
+  Get-Process agentv-tray -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$Bin\*" } | Stop-Process -Force
+  $exes = "agentvd.exe", "agentv.exe", "agentv-tray.exe" | Where-Object { Test-Path "$tmp\x\$_" }
+  # A program that was just stopped can stay locked for a moment.
+  foreach ($exe in $exes) {
+    for ($i = 0; ; $i++) {
+      try { Copy-Item "$tmp\x\$exe" $Bin -Force; break } catch { if ($i -ge 20) { throw }; Start-Sleep -Milliseconds 250 }
+    }
   }
+  $unsigned = @()
+  foreach ($exe in $exes) {
+    $sig = Get-AuthenticodeSignature (Join-Path $Bin $exe)
+    if ($sig.Status -ne "Valid") { $unsigned += $exe }
+  }
+  if ($unsigned) { Write-Host "note: not code-signed yet, so Windows may show an unknown-publisher warning ($($unsigned -join ', ')). The download matched its published checksum." }
   $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
   if (-not $userPath) { $userPath = "" }
   if (-not $env:AGENTV_NO_PATH -and ($userPath -split ";") -notcontains $Bin) {
@@ -42,11 +51,18 @@ try {
   }
   if (-not $env:AGENTV_NO_SERVICE) {
     & "$Bin\agentv.exe" service install
-    Start-Process "$Bin\agentvd.exe" -WindowStyle Hidden
+    if (Test-Path "$Bin\agentv-tray.exe") {
+      $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\AgentV Shield.lnk"))
+      $lnk.TargetPath = "$Bin\agentv-tray.exe"; $lnk.Arguments = "--show"; $lnk.WorkingDirectory = $Bin; $lnk.Save()
+    }
+    & "$Bin\agentv.exe" start
   }
   Write-Host "Installed AgentV Shield $Version into $Bin."
-  Write-Host "Next: agentv setup claude-code   (or: agentv run -- <your agent>)"
-  Write-Host "      agentv doctor"
+  Write-Host ""
+  Write-Host "Next, in a new terminal, connect your agent:"
+  Write-Host "  agentv setup claude-code      (or, for any other agent: agentv run -- <your agent>)"
+  Write-Host "  agentv open                   opens the window (also in the Start menu)"
+  Write-Host "  agentv doctor                 checks that everything works"
 } finally {
   Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
 }

@@ -4,7 +4,7 @@
   login through HKLM Run (it runs as each user, never as SYSTEM).
 
   Build (Windows, WiX v5; install it with: dotnet tool install, option global, package wix):
-    wix build deploy\packaging\agentv.wxs -arch x64 -d Version=0.2.0 -d BinDir=dist\npm\cli-windows-amd64\bin -o dist\agentv-0.2.0-x64.msi
+    wix build deploy\packaging\agentv.wxs -arch x64 -d Version=0.2.0 -d BinDir=dist\npm\cli-windows-amd64\bin -d IconFile=desktop\src-tauri\icons\icon.ico -o dist\agentv-0.2.0-x64.msi
   Silent install with enrolment (MDM):
     msiexec /i agentv-0.2.0-x64.msi /qn
     then per user: agentv team join https://shield.example.com with the enrolment token option
@@ -16,6 +16,10 @@
     <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of AgentV Shield is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
+    <!-- The ID must end like the shortcut's target (.exe). -->
+    <Icon Id="tray.exe" SourceFile="$(var.IconFile)" />
+    <StandardDirectory Id="ProgramMenuFolder" />
+
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="AgentV Shield">
         <Component Id="Daemon" Guid="*">
@@ -24,10 +28,21 @@
         <Component Id="Cli" Guid="*">
           <File Id="agentv" Source="$(var.BinDir)\agentv.exe" KeyPath="yes" />
         </Component>
+        <Component Id="Tray" Guid="*">
+          <File Id="agentvtray" Source="$(var.BinDir)\agentv-tray.exe" KeyPath="yes">
+            <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="AgentV Shield" Arguments="--show"
+                      Icon="tray.exe" Advertise="yes" />
+          </File>
+        </Component>
         <!-- Fixed GUID: this component's key path is a registry value, not a file. -->
         <Component Id="Integration" Guid="0E5B8E7C-4A2D-4C61-9B3F-7D2E1A6C5F48">
           <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="AgentVShield"
                          Type="string" Value="&quot;[INSTALLFOLDER]agentvd.exe&quot;" KeyPath="yes" />
+          <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="AgentVShieldTray"
+                         Type="string" Value="&quot;[INSTALLFOLDER]agentv-tray.exe&quot;" />
+          <!-- Windows shows no notification from an unregistered app ID. -->
+          <RegistryValue Root="HKLM" Key="Software\Classes\AppUserModelId\dev.agentv.desktop" Name="DisplayName"
+                         Type="string" Value="AgentV Shield" />
           <Environment Id="PathEntry" Name="PATH" Value="[INSTALLFOLDER]" Action="set" Part="last" System="yes" />
         </Component>
       </Directory>
@@ -36,6 +51,7 @@
     <Feature Id="Main" Title="AgentV Shield">
       <ComponentRef Id="Daemon" />
       <ComponentRef Id="Cli" />
+      <ComponentRef Id="Tray" />
       <ComponentRef Id="Integration" />
     </Feature>
   </Package>

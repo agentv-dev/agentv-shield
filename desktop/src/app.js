@@ -29,7 +29,7 @@ function show(view) {
 // ------------------------------------------------------------ connection
 function setConn(ok) {
   $("conn").classList.toggle("ok", ok);
-  $("conn-text").textContent = ok ? "Daemon connected" : "Daemon not running";
+  $("conn-text").textContent = ok ? "Running" : "Not running";
   $("offline").hidden = ok;
 }
 // Ctrl+1…5 switch views from anywhere.
@@ -51,7 +51,7 @@ api.connected().then(setConn);
 // ------------------------------------------------------------ overview
 async function loadOverview() {
   let st;
-  try { st = await api.get("/v1/status"); } catch (e) { $("state-badge").textContent = "Daemon not reachable"; return; }
+  try { st = await api.get("/v1/status"); } catch (e) { $("state-badge").textContent = "Not running"; return; }
   const t = st.today;
   $("state-badge").textContent = st.rules_enforcing ? `Enforcing ${st.rules_enforcing} rule(s)` : "Watching";
   $("state-badge").className = "badge " + (st.rules_enforcing ? "enforcing" : "watching");
@@ -61,6 +61,10 @@ async function loadOverview() {
   $("t-sessions").textContent = fmt.int(t.sessions);
   $("t-spend").textContent = fmt.usd(t.cost_usd);
   $("t-tokens").textContent = t.llm_calls ? `${fmt.int(t.llm_calls)} calls · ${fmt.int(t.tokens_in)} in / ${fmt.int(t.tokens_out)} out` : "";
+
+  // Only until the first event ever: an idle day is not a missing setup.
+  if (t.total) $("welcome").hidden = true;
+  else api.get("/v1/events?limit=1").then((e) => { $("welcome").hidden = (e || []).length > 0; }).catch(() => {});
 
   const spend = clear($("spend"));
   const models = Object.entries(t.cost_by_model || {}).sort((a, b) => b[1] - a[1]);
@@ -336,7 +340,7 @@ async function loadSettings() {
   $("s-hooknote").textContent = "After changing the wait time, re-run `agentv setup claude-code` so Claude Code waits long enough.";
   $("p-stored").textContent = s.content_stored;
   $("p-dir").textContent = s.data_dir;
-  $("p-team").textContent = s.team_connected ? "Connected" : "Not connected — nothing leaves this machine.";
+  $("p-team").textContent = s.team_connected ? "Connected" : "Not connected — your activity stays on this machine.";
   loadAllow();
 }
 

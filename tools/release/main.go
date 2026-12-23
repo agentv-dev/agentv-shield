@@ -75,6 +75,8 @@ func build(args []string) error {
 	notes := fs.String("notes", "", "release notes (one line)")
 	baseURL := fs.String("base-url", "", "where the files will be published (for installers and package manifests)")
 	updateURL := fs.String("update-url", "", "fixed address where the newest release is found (built into agentv for `agentv update`)")
+	trays := trayFlag{}
+	fs.Var(trays, "tray", "tray app built for a platform, as os-arch=path (repeatable)")
 	homepage := fs.String("homepage", "https://agentv-dev.github.io", "project home page")
 	_ = fs.Parse(args)
 	if *version == "" || strings.HasPrefix(*version, "v") {
@@ -133,8 +135,19 @@ func build(args []string) error {
 			}
 			bins = append(bins, p)
 		}
+		goBins := bins // the SBOM reads Go build information from these
+		if src := trays[plat]; src != "" {
+			p := filepath.Join(dir, "agentv-tray"+ext)
+			if err := copyFile(p, src); err != nil {
+				return fmt.Errorf("%s tray app: %w", plat, err)
+			}
+			if err := codesign(t.os, p); err != nil {
+				return fmt.Errorf("%s tray app: signing: %w", plat, err)
+			}
+			bins = append(append([]string{}, bins...), p)
+		}
 		readme := filepath.Join(dir, "README.txt")
-		_ = os.WriteFile(readme, []byte(readmeText(*version)), 0o644)
+		_ = os.WriteFile(readme, []byte(readmeText(*version, len(bins) > len(goBins))), 0o644)
 		// Licences of everything compiled in (required by Apache-2.0, BSD, MIT).
 		notices := filepath.Join(dir, "THIRD_PARTY_NOTICES.txt")
 		var pkgs []string
@@ -145,6 +158,11 @@ func build(args []string) error {
 		nc.Stdout, nc.Stderr = os.Stdout, os.Stderr
 		if err := nc.Run(); err != nil {
 			return fmt.Errorf("%s: third-party notices: %w", plat, err)
+		}
+		if len(bins) > len(goBins) {
+			if err := appendTrayNotices(notices, filepath.Join(dir, "tray-notices.txt")); err != nil {
+				return fmt.Errorf("%s: tray app notices: %w", plat, err)
+			}
 		}
 		// Our own licence and NOTICE travel with every download (Apache-2.0 §4).
 		var legal []string
@@ -175,7 +193,7 @@ func build(args []string) error {
 			return err
 		}
 		sbom := filepath.Join(*out, name+".cdx.json")
-		if err := writeSBOM(sbom, name, *version, bins); err != nil {
+		if err := writeSBOM(sbom, name, *version, goBins, len(bins) > len(goBins)); err != nil {
 			return err
 		}
 		for _, f := range []string{arc, sbom} {
@@ -220,12 +238,17 @@ func b64pub(k ed25519.PrivateKey) string {
 	return base64.StdEncoding.EncodeToString(k.Public().(ed25519.PublicKey))
 }
 
-func readmeText(v string) string {
+func readmeText(v string, tray bool) string {
+	trayLine := ""
+	if tray {
+		trayLine = "agentv-tray  the tray app: live activity, notifications, paused actions\n"
+	}
 	return "AgentV Shield " + v + "\n\n" +
 		"agentvd      the background daemon\n" +
-		"agentv  the command-line tool\n\n" +
-		"Put both in a folder on your PATH, then run:\n" +
-		"  agentv service install   (start agentvd at login)\n" +
+		"agentv       the command-line tool\n" + trayLine + "\n" +
+		"Put them in one folder on your PATH, then run:\n" +
+		"  agentv service install   (start AgentV Shield at login)\n" +
+		"  agentv start             (start it now)\n" +
 		"  agentv setup claude-code (connect an agent)\n" +
 		"  agentv doctor\n\n" +
 		"Verify this download: compare its SHA-256 with SHA256SUMS, which is signed\n" +
@@ -309,7 +332,7 @@ func copyInto(w io.Writer, p string) error {
 }
 
 // writeSBOM records the Go modules compiled into the binaries (CycloneDX 1.6).
-func writeSBOM(dst, name, version string, bins []string) error {
+func writeSBOM(dst, name, version string, bins []string, tray bool) error {
 	type comp struct {
 		Type    string `json:"type"`
 		Name    string `json:"name"`
@@ -344,6 +367,15 @@ func writeSBOM(dst, name, version string, bins []string) error {
 	sort.Strings(keys)
 	for _, k := range keys {
 		comps = append(comps, seen[k])
+	}
+	if tray {
+		crates, err := lockedCrates("desktop/src-tauri/Cargo.lock")
+		if err != nil {
+			return err
+		}
+		for _, c := range crates {
+			comps = append(comps, comp{Type: "library", Name: c[0], Version: c[1], Purl: "pkg:cargo/" + c[0] + "@" + c[1]})
+		}
 	}
 	doc := map[string]any{
 		"bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1,
