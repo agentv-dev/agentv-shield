@@ -9,9 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/url"
+	"syscall"
 	"time"
 
 	"github.com/agentv-dev/agentv-shield/daemon"
@@ -35,6 +37,17 @@ func New(dataDir string) (*Client, error) {
 	return &Client{http: &http.Client{Transport: tr, Timeout: 10 * time.Second}, token: tok}, nil
 }
 
+// ErrNotRunning means nothing answers on the admin endpoint.
+var ErrNotRunning = errors.New("AgentV Shield is not running. Start it with: agentv start")
+
+func unreachable(err error) error {
+	var op *net.OpError
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED) || (errors.As(err, &op) && op.Op == "dial" && !op.Timeout()) {
+		return ErrNotRunning
+	}
+	return fmt.Errorf("AgentV Shield did not answer (`agentv doctor` may say why): %w", err)
+}
+
 // Get fetches path (with query) and decodes JSON into v.
 func (c *Client) Get(path string, q url.Values, v any) error {
 	u := "http://agentvd" + path
@@ -45,7 +58,7 @@ func (c *Client) Get(path string, q url.Values, v any) error {
 	req.Header.Set("X-AgentVShield-Admin", c.token)
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("agentvd is not reachable (is it running? try `agentv daemon`): %w", err)
+		return unreachable(err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
@@ -82,7 +95,7 @@ func (c *Client) Send(method, path string, body, v any) error {
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("agentvd is not reachable (is it running? try `agentv daemon`): %w", err)
+		return unreachable(err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {

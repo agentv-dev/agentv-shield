@@ -1,9 +1,11 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"time"
@@ -135,9 +137,14 @@ func cmdUninstall(args []string) error {
 	if isDefault {
 		var e error
 		if !*dry {
-			e = service.Uninstall()
+			if d, err := binDir(); err == nil {
+				if t := service.TrayPath(d); t != "" && trayRunning(t) {
+					_ = exec.Command(t, "--quit").Run()
+				}
+			}
+			e = errors.Join(service.Uninstall(), service.UninstallTray())
 		}
-		step("stop starting agentvd at login", e)
+		step("stop starting AgentV Shield at login and close the tray app", e)
 	}
 	if c, err := client.New(dir); err == nil && c.Send("GET", "/v1/status", nil, nil) == nil {
 		var e error
@@ -166,7 +173,7 @@ func cmdUninstall(args []string) error {
 
 	exe, _ := os.Executable()
 	fmt.Println()
-	fmt.Println("Finally, remove the program files in", filepath.Dir(exe), "(or: brew uninstall agentv / winget uninstall AgentVShield.AgentVShield / npm rm -g agentv / apt remove agentv).")
+	fmt.Println("Finally, remove the program files in", filepath.Dir(exe), "(or: brew uninstall agentv / winget uninstall AgentVShield.AgentVShield / npm rm -g agentv-shield / apt remove agentv).")
 	if problems > 0 {
 		return fmt.Errorf("%d step(s) failed; the rest were done", problems)
 	}
