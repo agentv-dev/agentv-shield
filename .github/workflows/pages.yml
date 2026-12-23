@@ -1,4 +1,6 @@
 # Publishes the docs site and landing page (tools/site) to GitHub Pages.
+# Runs only when started by hand: the public website lives in its own
+# repository (agentv-dev/agentv-dev.github.io), and Pages is off here.
 # One-time setup: repository Settings > Pages > Source: "GitHub Actions";
 # for a custom domain, set it there too (GitHub serves https for it).
 # Optional repository variables (Settings > Secrets and variables > Variables):
@@ -10,9 +12,6 @@
 name: pages
 
 on:
-  push:
-    branches: [main]
-    paths: ["docs/site/**", "tools/site/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
