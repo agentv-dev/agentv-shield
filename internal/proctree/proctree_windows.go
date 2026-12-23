@@ -48,7 +48,7 @@ func (osState) list() ([]Proc, error) {
 		out := make([]Proc, 0, 512)
 		for off := uintptr(0); ; {
 			p := (*windows.SYSTEM_PROCESS_INFORMATION)(unsafe.Add(unsafe.Pointer(&buf[0]), off))
-			out = append(out, Proc{PID: uint32(p.UniqueProcessID), PPID: uint32(p.InheritedFromUniqueProcessID), Name: p.ImageName.String()})
+			out = append(out, Proc{PID: uint32(p.UniqueProcessID), PPID: uint32(p.InheritedFromUniqueProcessID), Name: p.ImageName.String(), Born: p.CreateTime})
 			if p.NextEntryOffset == 0 {
 				return out, nil
 			}

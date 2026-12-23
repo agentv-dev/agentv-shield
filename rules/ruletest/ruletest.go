@@ -137,7 +137,7 @@ func Evaluate(pl *pipeline.Pipeline, fx map[string]any) []event.RuleHit {
 			d = scan(d, text)
 		}
 		_, _, hits := pl.Process(pipeline.Capture{Layer: event.LayerProxy, Agent: event.Agent{Name: "fixture"}, SessionID: fixtureSession,
-			Action: event.ActionType(a), Target: target, Details: d, Phase: phase})
+			Action: event.ActionType(a), Tool: str(fx["tool"]), Target: target, Details: d, Phase: phase})
 		return hits
 	}
 	in := &claudecode.HookInput{HookEventName: "PreToolUse", CWD: defaultCWD}
@@ -202,4 +202,9 @@ func describe(fx map[string]any) string {
 		return fmt.Sprintf("%v %v %v", a, fx["target"], fx["details"])
 	}
 	return fmt.Sprintf("%v %v", fx["tool"], fx["input"])
+}
+
+func str(v any) string {
+	s, _ := v.(string)
+	return s
 }

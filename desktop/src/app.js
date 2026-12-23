@@ -262,7 +262,7 @@ function selectEvent(e) {
   add("Seen by", LAYERS[e.layer] || e.layer);
   add("Session", e.session_id);
   add("Project", e.workspace);
-  add("Result", (DECISIONS[e.decision] || (e.decision || "").replace(/_/g, " ")) + (e.details?.decided_by ? ` (${e.details.decided_by})` : ""));
+  add("Result", (e.details?.refused ? "Refused: agents cannot change AgentV Shield" : DECISIONS[e.decision] || (e.decision || "").replace(/_/g, " ")) + (e.details?.decided_by ? ` (${e.details.decided_by})` : ""));
   if (e.action_type === "llm_call") {
     add("Model", e.model);
     add("Tokens", `${fmt.int(e.tokens_in)} in / ${fmt.int(e.tokens_out)} out`);

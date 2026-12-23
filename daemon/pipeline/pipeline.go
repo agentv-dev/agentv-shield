@@ -40,6 +40,8 @@ type Capture struct {
 	Phase string
 	// Synchronous is true when the layer can hold the action for a decision.
 	Synchronous bool
+	// Refused is true when the layer already stopped the action itself.
+	Refused bool
 	// Usage, for llm_call events.
 	TokensIn, TokensOut int64
 	CostUSD             float64
@@ -383,6 +385,14 @@ func (p *Pipeline) Process(c Capture) (*event.Event, Outcome, []event.RuleHit) {
 			p.followUp(c, cmds, ev.ID, supplyDone, hits)
 		}
 		outcome = p.apply(ev, hits, c.Synchronous)
+		if c.Refused {
+			// It never happened: nothing to pause, and it did not run.
+			outcome, ev.Decision = Deny, event.AutoStopped
+			delete(ev.Details, "would_pause")
+			if ev.Severity == event.Pause {
+				ev.Severity = event.Warn
+			}
+		}
 		if outcome == Ask && dec != nil {
 			endEval := hrtime.Now()
 			ev.DecisionLatencyMS = float64(endEval.Sub(hr).Microseconds()) / 1000

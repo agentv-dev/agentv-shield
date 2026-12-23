@@ -103,7 +103,7 @@ const RULE_TITLES = {
   "integrity.checks_disabled": "Turns off linters or security checks",
   "integrity.large_change": "Very large change",
   "self.tamper": "Interferes with AgentV Shield",
-  "persistence.startup_modified": "Changes what runs at start-up",
+  "persistence.startup_modified": "Sets something to run later",
   "secrets.egress_llm": "Secret sent to an AI provider",
   "secrets.egress": "Secret sent to the internet",
   "secrets.file_read": "Reads a file that holds secrets",

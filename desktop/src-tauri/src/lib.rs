@@ -339,8 +339,9 @@ fn handle(app: &AppHandle, msg: Value) {
                     *f
                 };
                 set_tooltip(app, &format!("AgentV Shield — watching · {n} flag(s) since start"));
-                // Paused actions already have their own dialog.
-                if ev["decision"].as_str() == Some("auto_allowed") {
+                // Paused actions already have their own dialog; a refused
+                // change to AgentV Shield itself never had one.
+                if ev["decision"].as_str() == Some("auto_allowed") || ev["details"]["refused"].is_string() {
                     notify(app, ev);
                 }
             }
