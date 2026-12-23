@@ -63,8 +63,9 @@ async function loadOverview() {
   $("t-tokens").textContent = t.llm_calls ? `${fmt.int(t.llm_calls)} calls · ${fmt.int(t.tokens_in)} in / ${fmt.int(t.tokens_out)} out` : "";
 
   // Only until the first event ever: an idle day is not a missing setup.
-  if (t.total) $("welcome").hidden = true;
-  else api.get("/v1/events?limit=1").then((e) => { $("welcome").hidden = (e || []).length > 0; }).catch(() => {});
+  // AgentV Shield records its own starts and settings changes too.
+  if (t.sessions) $("welcome").hidden = true;
+  else api.get("/v1/events?limit=100").then((evs) => { $("welcome").hidden = (evs || []).some((e) => e.agent?.name !== "agentv"); }).catch(() => {});
 
   const spend = clear($("spend"));
   const models = Object.entries(t.cost_by_model || {}).sort((a, b) => b[1] - a[1]);
