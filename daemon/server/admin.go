@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -61,6 +63,14 @@ type Change struct {
 	What    string // e.g. "rule rce.download_and_execute: mode watch"
 	By      string // who asked, when accepted
 	Refused string // why it was refused, "" when accepted
+	Agent   string // the AI agent behind a refused request, if known
+}
+
+// AgentError refuses a change because an AI agent asked for it.
+type AgentError struct{ Agent string }
+
+func (e *AgentError) Error() string {
+	return fmt.Sprintf("an AI agent (%s) may not change AgentV Shield's settings or stop it; use the tray app or run the command in your own terminal", e.Agent)
 }
 
 // mayChange vets the caller of a protection-changing request. When it
@@ -73,7 +83,12 @@ func (a *AdminHandler) mayChange(w http.ResponseWriter, r *http.Request, what st
 	by, err := a.CheckChanger(conn)
 	if err != nil {
 		if a.OnChange != nil {
-			a.OnChange(Change{What: what, Refused: err.Error()})
+			ch := Change{What: what, Refused: err.Error()}
+			var ae *AgentError
+			if errors.As(err, &ae) {
+				ch.Agent = ae.Agent
+			}
+			a.OnChange(ch)
 		}
 		http.Error(w, err.Error(), http.StatusForbidden)
 		return "", false

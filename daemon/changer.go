@@ -43,17 +43,24 @@ func noAgentChanger(tray func(net.Conn) (string, error)) func(net.Conn) (string,
 			return "", fmt.Errorf("cannot identify the caller: %w", err)
 		}
 		if agent != "" {
-			return "", fmt.Errorf("an AI agent (%s) may not change AgentV Shield's settings or stop it; use the tray app or run the command in your own terminal", agent)
+			return "", &server.AgentError{Agent: agent}
 		}
 		return "user via command line", nil
 	}
 }
 
+// recordChange stores an accepted change quietly. A refused one goes through
+// the rules (self.tamper), so the user is told at once, and is attributed to
+// the agent that tried.
 func recordChange(pl *pipeline.Pipeline, ch server.Change) {
-	target, details := "settings changed: "+ch.What, map[string]any{"by": ch.By}
+	c := pipeline.Capture{Layer: event.LayerDaemon, Agent: event.Agent{Name: "agentv", DetectedBy: "self"}, Action: event.ToolOther, Tool: "agentvd",
+		Target: "settings changed: " + ch.What, Phase: "meta", Details: map[string]any{"by": ch.By}}
 	if ch.Refused != "" {
-		target, details = "refused change: "+ch.What, map[string]any{"refused": ch.Refused, "tamper": true}
+		c.Target, c.Refused = "refused change: "+ch.What, true
+		c.Details = map[string]any{"refused": ch.Refused, "tamper": true}
+		if ch.Agent != "" {
+			c.Agent = event.Agent{Name: ch.Agent, DetectedBy: "process"}
+		}
 	}
-	pl.Process(pipeline.Capture{Layer: event.LayerDaemon, Agent: event.Agent{Name: "agentv", DetectedBy: "self"}, Action: event.ToolOther, Tool: "agentvd",
-		Target: target, Phase: "meta", Details: details})
+	pl.Process(c)
 }

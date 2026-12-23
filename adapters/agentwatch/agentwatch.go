@@ -181,12 +181,16 @@ func (w *Watcher) scan(ctx context.Context) {
 // maxAncestors bounds the walk up the process tree.
 const maxAncestors = 32
 
+// younger reports that par cannot have started p: p's real parent is gone
+// and its PID went to a newer process.
+func younger(par, p proctree.Proc) bool { return par.Born != 0 && p.Born != 0 && par.Born > p.Born }
+
 func ancestors(p proctree.Proc, by map[uint32]proctree.Proc) []proctree.Proc {
 	var out []proctree.Proc
 	seen := map[uint32]bool{p.PID: true}
 	for cur := p; len(out) < maxAncestors; {
 		par, ok := by[cur.PPID]
-		if !ok || seen[par.PID] || par.PID == 0 {
+		if !ok || seen[par.PID] || par.PID == 0 || younger(par, cur) {
 			break
 		}
 		seen[par.PID] = true

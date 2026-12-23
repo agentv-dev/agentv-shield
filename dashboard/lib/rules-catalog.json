@@ -114,7 +114,7 @@
   {
     "id": "persistence.startup_modified",
     "category": "persistence",
-    "description": "An agent changed a file that runs code later or grants access (shell start-up files, SSH authorized_keys, login items, autostart entries).",
+    "description": "An agent set something to run later or grant access (scheduled tasks, cron jobs, services, shell start-up files, SSH authorized_keys, login items).",
     "severity": "warn",
     "mode": "watch"
   },

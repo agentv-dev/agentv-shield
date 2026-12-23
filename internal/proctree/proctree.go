@@ -19,6 +19,7 @@ type Proc struct {
 	Name    string // executable base name
 	Exe     string // full path, when readable
 	Cmdline string // when readable
+	Born    int64  // start time, comparable between processes; 0 where not read (only Windows sets it)
 	Seen    time.Time
 }
 

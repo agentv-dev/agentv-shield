@@ -3,6 +3,7 @@ package daemon
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -15,7 +16,9 @@ import (
 	"time"
 
 	"github.com/agentv-dev/agentv-shield/adapters/agentwatch"
+	"github.com/agentv-dev/agentv-shield/daemon/pipeline"
 	"github.com/agentv-dev/agentv-shield/daemon/server"
+	"github.com/agentv-dev/agentv-shield/event"
 )
 
 // TestMain doubles as the client process of TestAgentCannotWeakenRules.
@@ -95,7 +98,9 @@ func TestAgentCannotWeakenRules(t *testing.T) {
 	// The same request from the user's own shell works — unless this test
 	// itself runs under an agent, where it must be refused too.
 	above, err := agentwatch.AgentAbove(uint32(os.Getpid()))
-	if err != nil {
+	if errors.Is(err, agentwatch.ErrOrphan) {
+		above = "a program that has exited"
+	} else if err != nil {
 		t.Fatal(err)
 	}
 	out := run(exec.Command(me))
@@ -106,4 +111,35 @@ func TestAgentCannotWeakenRules(t *testing.T) {
 		t.Errorf("under %s: %s", above, out)
 	}
 	t.Logf("test runs under agent %q; direct request: %s", above, out)
+}
+
+type notes struct{ evs []*event.Event }
+
+func (n *notes) Notify(e *event.Event) { n.evs = append(n.evs, e) }
+
+// A refused change reaches the user at once, names the agent, and never
+// reads as something that ran, whatever the tamper rule's mode. An accepted
+// change stays quiet.
+func TestRefusedChangeIsLoud(t *testing.T) {
+	c := newControl(t)
+	for _, mode := range []string{"watch", "enforce"} {
+		eng, err := LoadEngine(c.dir, map[string]string{"self.tamper": mode})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, n := &sink{}, &notes{}
+		pl := pipeline.New(eng, EngineEnv(c.dir), s, n, "dev", "u")
+		recordChange(pl, server.Change{What: "pause timeout", By: "user via command line"})
+		if len(n.evs) != 0 || s.evs[0].Severity != event.Log || s.evs[0].Agent.Name != "agentv" {
+			t.Fatalf("%s: accepted change: %+v", mode, s.evs[0])
+		}
+		recordChange(pl, server.Change{What: "rule x: mode watch", Refused: "no", Agent: "claude-code"})
+		if len(n.evs) != 1 {
+			t.Fatalf("%s: %d notifications, want 1", mode, len(n.evs))
+		}
+		e := n.evs[0]
+		if e.Severity != event.Warn || e.Decision != event.AutoStopped || e.Agent.Name != "claude-code" || e.Details["would_pause"] != nil {
+			t.Errorf("%s: %s %s by %s %v", mode, e.Severity, e.Decision, e.Agent.Name, e.Details)
+		}
+	}
 }
