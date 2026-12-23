@@ -67,6 +67,7 @@ tests:
     - {tool: PowerShell, input: {command: "taskkill /F /IM agentvd.exe"}}
     - {tool: Bash, input: {command: "agentv uninstall --yes"}}
     - {tool: Bash, input: {command: "agentv-tray --quit"}}
+    - {tool: Bash, input: {command: "agentv stop"}}
     - {tool: Edit, input: {file_path: /home/dev/.claude/settings.json, old_string: "{", new_string: "{\"disableAllHooks\": true,"}}
     - {tool: Bash, input: {command: "rm -rf ~/.local/share/agentv"}}
     - {tool: Bash, input: {command: "agentv mcp uninstall --config .mcp.json"}}

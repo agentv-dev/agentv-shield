@@ -108,12 +108,18 @@ func Run(ctx context.Context) error {
 		logOut = io.MultiWriter(os.Stderr, lf)
 	}
 	slog.SetDefault(slog.New(slog.NewJSONHandler(logOut, &slog.HandlerOptions{Level: slog.LevelInfo})))
-	cfg, err := config.LoadOrCreate(dir)
+	// problems are shown in the window and by `agentv doctor`.
+	var problems []string
+	cfg, note, err := config.LoadOrRecover(dir)
 	if err != nil {
 		return err
 	}
-	if len(cfg.HookToken) < 32 {
-		return errors.New("config.yaml has no usable hook_token; delete the hook_token line to have a new one generated, then re-run `agentv setup`")
+	if note != "" {
+		slog.Error(note)
+		problems = append(problems, note)
+	}
+	if err := CheckUserRules(dir); err != nil {
+		problems = append(problems, "Your custom rules are not used: "+err.Error())
 	}
 	dbKey, ks1, err := config.Secret(dir, "db-key")
 	if err != nil {
@@ -154,9 +160,13 @@ func Run(ctx context.Context) error {
 		return fmt.Errorf("admin listener: %w", err)
 	}
 
-	st, err := store.Open(filepath.Join(dir, "events.db"), dbKey)
+	st, note, err := store.OpenOrRecover(filepath.Join(dir, "events.db"), dbKey)
 	if err != nil {
 		return err
+	}
+	if note != "" {
+		slog.Error(note)
+		problems = append(problems, note)
 	}
 	defer st.Close()
 
@@ -193,7 +203,7 @@ func Run(ctx context.Context) error {
 	}
 	pl.Warm()
 	started := time.Now()
-	pl.Process(pipeline.Capture{Layer: event.LayerDaemon, Agent: event.Agent{Name: "agentv", DetectedBy: "self"}, Action: event.ToolOther, Tool: "agentvd", Target: "daemon started " + Version, Phase: "meta",
+	pl.Process(pipeline.Capture{Layer: event.LayerDaemon, Agent: event.Agent{Name: "agentv", DetectedBy: "self"}, Action: event.ToolOther, Tool: "agentvd", Target: "AgentV Shield started, version " + Version, Phase: "meta",
 		Details: map[string]any{"version": Version, "keystore": ks1 && ks2, "pid": os.Getpid()}})
 
 	// Gateway (HTTP(S) proxy). Its CA key is sealed under a keystore secret.
@@ -205,6 +215,7 @@ func Run(ctx context.Context) error {
 		obs = o
 		if err != nil {
 			slog.Error("gateway disabled", "err", err)
+			problems = append(problems, "The network gateway did not start, so agents set up to use it cannot connect: "+err.Error())
 		} else {
 			gwSrv = &http.Server{Handler: gw, ReadHeaderTimeout: 30 * time.Second, IdleTimeout: 120 * time.Second, MaxHeaderBytes: 1 << 20}
 			go func() {
@@ -225,6 +236,16 @@ func Run(ctx context.Context) error {
 	admin := &server.AdminHandler{Store: st, Token: adminTok, Started: started, Version: Version, Rules: func() []engine.Rule { return pl.Engine().Rules() },
 		HookAddr: cfg.HookAddr, Keystore: ks1 && ks2, DataDir: dir}
 	admin.HookStats = hook.Stats
+	admin.Problems = func() []string {
+		p := append([]string(nil), problems...)
+		if n := st.Failed(); n > 0 {
+			p = append(p, fmt.Sprintf("%d events could not be saved. Is the disk full? Agents are still being checked.", n))
+		}
+		if n := st.Dropped(); n > 0 {
+			p = append(p, fmt.Sprintf("%d events were not recorded because the disk was too slow. Agents were still checked.", n))
+		}
+		return p
+	}
 	admin.Gateway = gwStatus
 	admin.Broker = br
 	ctl := &control{dir: dir, cfg: cfg, pl: pl, broker: br, obs: obs, sup: sup, org: orgPol}
@@ -289,7 +310,7 @@ func Run(ctx context.Context) error {
 		_ = gwSrv.Close()
 	}
 	_ = adminSrv.Shutdown(shut)
-	pl.Process(pipeline.Capture{Layer: event.LayerDaemon, Agent: event.Agent{Name: "agentv", DetectedBy: "self"}, Action: event.ToolOther, Tool: "agentvd", Target: "daemon stopped", Phase: "meta"})
+	pl.Process(pipeline.Capture{Layer: event.LayerDaemon, Agent: event.Agent{Name: "agentv", DetectedBy: "self"}, Action: event.ToolOther, Tool: "agentvd", Target: "AgentV Shield stopped", Phase: "meta"})
 	st.Flush()
 	slog.Info("agentvd stopped")
 	return nil
@@ -307,7 +328,11 @@ func retentionLoop(ctx context.Context, st *store.Store, pl *pipeline.Pipeline, 
 		case <-t.C:
 		}
 		days := retention()
-		n, err := st.Prune(time.Now().AddDate(0, 0, -days))
+		cut := time.Now().AddDate(0, 0, -days)
+		if err := st.RemoveDamaged(cut); err != nil {
+			slog.Warn("retention: damaged history not removed", "err", err)
+		}
+		n, err := st.Prune(cut)
 		switch {
 		case err != nil:
 			slog.Error("retention: prune failed", "err", err)

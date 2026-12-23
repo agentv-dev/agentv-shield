@@ -54,7 +54,7 @@ Control:
                               pause that action for your decision, or only warn
 
 Manage:
-  agentv start                start AgentV Shield now
+  agentv start | stop         start or stop AgentV Shield now
   agentv update               install the newest signed release
   agentv uninstall            remove everything it changed
 
@@ -65,11 +65,13 @@ const usageAll = `agentv — antivirus for AI coding agents
 
 Usage:
   agentv start                        start agentvd and the tray app now
+  agentv stop                         stop both until the next login
   agentv open [VIEW]                  open the window: overview|activity|sessions|rules|settings
   agentv status [--json]              daemon state and today's activity
   agentv events [flags]               list recorded events (newest first)
       --severity log|warn|pause  --session ID  --agent NAME  --since 24h  --limit 50  --json
   agentv doctor                       diagnose setup problems
+  agentv export FILE                  save everything recorded to a new file (JSON, one action per line)
   agentv update [--check] [--channel stable|beta] [--rollback]
   agentv uninstall [--dry-run] [--purge] [--project DIR] [--global]  remove hooks, MCP wrappers, the CA and login start-up
   agentv setup                        detect agents/IDEs and show how to connect each (changes nothing)
@@ -114,6 +116,10 @@ func main() {
 		err = cmdStatus(args)
 	case "start":
 		err = cmdStart()
+	case "export":
+		err = cmdExport(args)
+	case "stop":
+		err = cmdStop()
 	case "open":
 		err = cmdOpen(args)
 	case "events":
@@ -207,8 +213,11 @@ func cmdStatus(args []string) error {
 		return printJSON(st)
 	}
 	fmt.Printf("AgentV Shield %s — %s (up %s)\n", st.Version, strings.ToUpper(st.State), st.Uptime)
-	fmt.Printf("  rules loaded: %d (%d enforcing)\n", st.Rules, st.Enforcing)
-	fmt.Printf("  today: %d events, %d warn, %d pause, %d sessions\n", st.Today.Total, st.Today.BySev["warn"], st.Today.BySev["pause"], st.Today.Sessions)
+	for _, p := range st.Problems {
+		fmt.Println("  ! " + p)
+	}
+	fmt.Printf("  rules: %d (%d set to pause)\n", st.Rules, st.Enforcing)
+	fmt.Printf("  today: %d actions, %d warnings, %d paused, %d sessions\n", st.Today.Total, st.Today.BySev["warn"], st.Today.BySev["pause"], st.Today.Sessions)
 	if len(st.Today.ByAgent) > 0 {
 		var parts []string
 		for a, n := range st.Today.ByAgent {
@@ -289,8 +298,57 @@ func cmdEvents(args []string) error {
 			fmt.Printf("  ⚑ %s  %s\n", h.ID, oneLine(h.Explain, 110))
 		}
 	}
-	fmt.Println("(* = would pause if the rule were in enforce mode)")
+	fmt.Println("(* = dangerous: would have paused if pausing were on for that rule)")
 	return nil
+}
+
+// cmdExport writes the whole recorded history to a new file as JSON, one
+// action per line.
+func cmdExport(args []string) error {
+	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
+		return errors.New("usage: agentv export FILE")
+	}
+	c, err := newClient()
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(args[0], os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	n, err := exportTo(f, func(after int64) (p server.Export, err error) {
+		return p, c.Get("/v1/export", url.Values{"after": {fmt.Sprint(after)}}, &p)
+	})
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		_ = os.Remove(args[0]) // half a history must not look like all of it
+		return err
+	}
+	fmt.Printf("Saved %d actions to %s. Secrets are redacted, but commands and file names are readable: share it with care.\n", n, args[0])
+	return nil
+}
+
+func exportTo(w io.Writer, page func(after int64) (server.Export, error)) (int, error) {
+	enc := json.NewEncoder(w)
+	n := 0
+	for after := int64(0); ; {
+		p, err := page(after)
+		if err != nil {
+			return n, err
+		}
+		for _, e := range p.Events {
+			if err := enc.Encode(e); err != nil {
+				return n, err
+			}
+			n++
+		}
+		if p.Next <= after {
+			return n, nil
+		}
+		after = p.Next
+	}
 }
 
 func oneLine(s string, n int) string {
@@ -313,6 +371,7 @@ func cmdSetup(args []string, install bool) error {
 	}
 	fs := flag.NewFlagSet("setup", flag.ExitOnError)
 	project := fs.String("project", "", "write .claude/settings.local.json in DIR instead of user settings")
+	check := fs.Bool("check", false, "only report whether the hooks are installed (JSON)")
 	gw := fs.Bool("gateway", false, "also route Claude Code's network traffic through the gateway (HTTPS_PROXY + NODE_EXTRA_CA_CERTS)")
 	_ = fs.Parse(args[1:])
 	var path string
@@ -328,6 +387,13 @@ func cmdSetup(args []string, install bool) error {
 			return err
 		}
 		path = p
+	}
+	if *check {
+		st, err := claudecode.Check(path)
+		if err != nil {
+			return err
+		}
+		return printJSON(map[string]any{"connected": len(st.InstalledFor) > 0 && !st.DisableAllHook, "path": path})
 	}
 	cfg, err := config.LoadOrCreate(dataDir())
 	if err != nil {
@@ -384,7 +450,7 @@ func cmdSetup(args []string, install bool) error {
 		fmt.Printf("Routed Claude Code's network traffic through the gateway: HTTPS_PROXY=%s, NODE_EXTRA_CA_CERTS=%s\n", proxyURL, caPath)
 		fmt.Println("Only Claude Code trusts the AgentV Shield CA this way; nothing is added to the OS trust store.")
 	}
-	fmt.Println("Mode: WATCH — nothing is blocked; Claude Code's own permission prompts are unchanged.")
+	fmt.Println("Nothing is paused unless you turned that on for a rule. Claude Code's own permission prompts are unchanged.")
 	fmt.Println("Start a new Claude Code session for the hooks to take effect.")
 	return nil
 }
@@ -612,8 +678,8 @@ func cmdDoctor() error {
 		add("daemon", false, false, "not running — run `agentv start`")
 	} else {
 		add("daemon", true, false, fmt.Sprintf("%s, up %s, %d events today", st.State, st.Uptime, st.Today.Total))
-		if st.Dropped > 0 {
-			add("event queue", false, true, fmt.Sprintf("%d events dropped (disk too slow?)", st.Dropped))
+		for _, p := range st.Problems {
+			add("problem", false, true, p)
 		}
 	}
 
