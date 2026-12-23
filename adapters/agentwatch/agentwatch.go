@@ -178,10 +178,13 @@ func (w *Watcher) scan(ctx context.Context) {
 	}
 }
 
+// maxAncestors bounds the walk up the process tree.
+const maxAncestors = 32
+
 func ancestors(p proctree.Proc, by map[uint32]proctree.Proc) []proctree.Proc {
 	var out []proctree.Proc
 	seen := map[uint32]bool{p.PID: true}
-	for cur := p; len(out) < 32; {
+	for cur := p; len(out) < maxAncestors; {
 		par, ok := by[cur.PPID]
 		if !ok || seen[par.PID] || par.PID == 0 {
 			break

@@ -97,6 +97,9 @@ func restartDaemon(dir, reason string) {
 		return
 	}
 	if err := c.Send("POST", "/v1/shutdown", map[string]string{"reason": reason}, nil); err != nil {
+		if client.Refused(err) {
+			fmt.Fprintln(os.Stderr, "note: agentvd was not restarted and still runs the old version:", err)
+		}
 		return // not running: it starts at next login (or `agentv daemon`)
 	}
 	for i := 0; i < 50; i++ {

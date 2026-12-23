@@ -46,6 +46,42 @@ type AdminHandler struct {
 	// CheckDecider, if set, vets the process answering a Pause prompt (by
 	// its connection) and returns a label for the record.
 	CheckDecider func(c net.Conn) (string, error)
+	// CheckChanger, if set, vets the process asking to change settings,
+	// rule modes or the allowlist, or to stop the daemon.
+	CheckChanger func(c net.Conn) (string, error)
+	// OnChange, if set, records an accepted or refused change.
+	OnChange func(Change)
+}
+
+// Change is a request to change how AgentV Shield protects the user.
+type Change struct {
+	What    string // e.g. "rule rce.download_and_execute: mode watch"
+	By      string // who asked, when accepted
+	Refused string // why it was refused, "" when accepted
+}
+
+// mayChange vets the caller of a protection-changing request. When it
+// returns false it has already replied and recorded the refusal.
+func (a *AdminHandler) mayChange(w http.ResponseWriter, r *http.Request, what string) (by string, ok bool) {
+	if a.CheckChanger == nil {
+		return "user", true
+	}
+	conn, _ := r.Context().Value(connKey{}).(net.Conn)
+	by, err := a.CheckChanger(conn)
+	if err != nil {
+		if a.OnChange != nil {
+			a.OnChange(Change{What: what, Refused: err.Error()})
+		}
+		http.Error(w, err.Error(), http.StatusForbidden)
+		return "", false
+	}
+	return by, true
+}
+
+func (a *AdminHandler) changed(what, by string) {
+	if a.OnChange != nil {
+		a.OnChange(Change{What: what, By: by})
+	}
 }
 
 type connKey struct{}
@@ -217,12 +253,15 @@ func writeJSON(w http.ResponseWriter, v any) {
 	_ = enc.Encode(v)
 }
 
-// shutdown stops the daemon after replying. Only the CLI asks for it (an
-// agent running as the same user could kill the process anyway; the
-// request is recorded, and self.tamper flags agents that try).
+// shutdown stops the daemon after replying. Only the CLI asks for it, and
+// not on behalf of an agent (one running as the same user could still kill
+// the process; self.tamper flags agents that try).
 func (a *AdminHandler) shutdown(w http.ResponseWriter, r *http.Request) {
 	if a.Shutdown == nil {
 		http.Error(w, "shutdown unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	if _, ok := a.mayChange(w, r, "stop agentvd"); !ok {
 		return
 	}
 	var in struct {

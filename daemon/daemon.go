@@ -254,6 +254,8 @@ func Run(ctx context.Context) error {
 	}
 	hookSrv := &http.Server{Handler: hook.Routes(), ConnState: hook.ConnState, ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 610 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
 	admin.CheckDecider = trayOnlyDecider()
+	admin.CheckChanger = noAgentChanger(admin.CheckDecider)
+	admin.OnChange = func(ch server.Change) { recordChange(pl, ch) }
 	adminSrv := &http.Server{Handler: admin.Routes(), ReadHeaderTimeout: 5 * time.Second, ConnContext: server.ConnContext}
 
 	go retentionLoop(ctx, st, pl, ctl.retention)

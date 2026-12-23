@@ -51,15 +51,25 @@ func processSID(pid uint32) (*windows.SID, error) {
 	return u.User.Sid.Copy()
 }
 
-// ClientImage returns the executable of the process at the other end of an
-// admin pipe connection.
-func ClientImage(c net.Conn) (string, error) {
+// ClientPID returns the process at the other end of an admin pipe
+// connection.
+func ClientPID(c net.Conn) (uint32, error) {
 	h, err := pipeHandle(c)
 	if err != nil {
-		return "", err
+		return 0, err
 	}
 	var pid uint32
 	if err := windows.GetNamedPipeClientProcessId(h, &pid); err != nil {
+		return 0, err
+	}
+	return pid, nil
+}
+
+// ClientImage returns the executable of the process at the other end of an
+// admin pipe connection.
+func ClientImage(c net.Conn) (string, error) {
+	pid, err := ClientPID(c)
+	if err != nil {
 		return "", err
 	}
 	return processImage(pid)
