@@ -1,6 +1,6 @@
 # Privacy and data handling
 
-AgentV Shield is local-first. Nothing leaves your computer unless you, or your organisation, connect it to a team dashboard.
+AgentV Shield is local-first: what it records stays on your computer unless you, or your organisation, connect it to a team dashboard. **One feature contacts the internet by default:** when an agent installs a package, its name is looked up in the public registry to catch fake or malicious packages. You can turn that off (below).
 
 ## What is recorded on your computer
 
@@ -14,8 +14,7 @@ Secrets are replaced by a fingerprint (`«redacted:github-token:9f2c…»`) **be
 
 | When | What | To |
 |---|---|---|
-| Never by default | — | — |
-| Package checks (on by default, can be turned off) | the package name, and its version if one is given | the package's public registry (npm, PyPI, crates.io, …) and OSV.dev |
+| Package checks (on by default, can be turned off) | the package name, and its version if one is given. Never your code, commands or identity. Names of private packages are included, so turn this off if those are confidential | the package's public registry (npm, PyPI, crates.io, …) and OSV.dev |
 | You run `agentv update` | a request for the signed release manifest | the release server |
 | You join a team dashboard | event **metadata** (redacted), device name, AgentV Shield version | your organisation's dashboard |
 | Your organisation opts in to content | redacted content snippets | your organisation's dashboard |

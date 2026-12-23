@@ -10,7 +10,11 @@ Five minutes from install to your first flag. Nothing is blocked: AgentV Shield 
 | macOS / Linux | `curl -fsSL https://github.com/agentv-dev/agentv-shield/releases/latest/download/install.sh \| sh` |
 | Debian / Ubuntu, Fedora | the `.deb` / `.rpm` from the [release page](https://github.com/agentv-dev/agentv-shield/releases) |
 
-The installers need no administrator rights. They check every download against the release's signed checksums, put `agentvd` (the background service) and `agentv` (the command line) in your user folder, and start `agentvd` at login.
+The installers need no administrator rights. They check every download against the release's signed checksums, put `agentvd` (the background service), `agentv` (the command line) and the tray app in your user folder, and start them now and at login.
+
+The tray app is included for Windows x64 and Linux x64 (Linux needs WebKitGTK 4.1). macOS and ARM have the command line and the background service for now.
+
+The programs are not code-signed yet, so Windows or macOS may show an "unknown publisher" warning.
 
 > winget, Homebrew and npm packages are not published yet.
 
@@ -57,7 +61,7 @@ Each flag says what happened, why, and which rule fired. Secrets in commands and
 
 ## 5. Optional next steps
 
-* The tray app shows the live feed, notifications and the Pause dialog.
+* `agentv open` opens the window: live feed, sessions, rules and settings. Paused actions appear in a dialog on their own.
 * The VS Code extension shows status and the current session's timeline in your editor.
 * Turn a rule from Watch to Enforce, so it pauses the action for your decision: `agentv rules mode rce.download_and_execute enforce`.
 * Connect to your team's dashboard: `agentv team join https://shield.example.com --token …`.

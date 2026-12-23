@@ -20,7 +20,7 @@ AgentV Shield runs as a small background program on your machine. It watches the
 
 ## Requirements
 
-AgentV Shield must be installed and running (`agentv daemon`, or the AgentV Shield app). Agents are watched once they are set up:
+AgentV Shield must be installed and running (`agentv start`). Agents are watched once they are set up:
 
 - Claude Code: `agentv setup claude-code`
 - Any CLI agent: `agentv run -- <agent command>`

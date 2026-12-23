@@ -4,6 +4,31 @@ All notable changes to this project are recorded here. Format follows Keep a Cha
 
 ## [Unreleased]
 
+## [Unreleased]
+
+### Added
+- **The tray app is now part of the download** (Windows x64, Linux x64). Earlier betas left it out, so an installed copy had no live window, no notifications and no Pause dialog. It starts at login, appears in the Start menu, updates and rolls back with the rest, and is removed by `agentv uninstall`.
+- `agentv start` starts everything; `agentv open` opens the window.
+- `agentv doctor` says when the tray app is missing or not running.
+
+### Changed
+- Clearer command line: short `agentv help` (everything is in `agentv help all`), suggestions for mistyped commands, and a plain message when AgentV Shield is not running.
+- Much lighter on Windows: with one active agent, the background service went from about 47% to 5% of one CPU core (i5-7200U). It reads the process table only when an agent could have started something.
+- The window shows how to connect an agent until the first one is seen.
+- The privacy page now says plainly that package names are looked up online by default, and how to turn that off.
+- The SBOM and third-party notices cover the tray app.
+
+### Fixed
+- Gateway: when a provider began answering before a prompt had finished uploading, part of the prompt could be lost. The upload now always completes.
+
+### Security
+- `agentvd` no longer opens network shares, pipes or devices named by an agent or by a repository's `.git` file. On Windows, opening such a share could send the user's NTLM hash to another computer.
+- An agent quitting the tray app is flagged as tampering.
+- Build workflows use third-party actions pinned to exact commits.
+
+### Upgrading
+Run the install command again: `agentv update` in beta.2 does not know about the tray app and will not add it.
+
 ## [0.9.0-beta.2] - 2026-12-23
 Security fix, and working install and update commands. Please upgrade from beta.1 with the install command in the README: beta.1 cannot update itself.
 
