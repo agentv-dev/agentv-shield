@@ -10,20 +10,22 @@
   <div class="app">
     <nav class="side" aria-label="Sections">
       <div class="brand"><img src="shield.svg" alt="" width="22" height="22"><span>AgentV Shield</span></div>
-      <button class="nav active" data-view="overview" aria-current="page" title="Overview (Ctrl+1)">Overview</button>
-      <button class="nav" data-view="activity" title="Activity (Ctrl+2)">Activity <span class="count" id="nav-flags" hidden></span></button>
-      <button class="nav" data-view="sessions" title="Sessions (Ctrl+3)">Sessions</button>
-      <button class="nav" data-view="rules" title="Rules (Ctrl+4)">Rules</button>
-      <button class="nav" data-view="settings" title="Settings (Ctrl+5)">Settings</button>
+      <button class="nav active" data-view="overview" aria-current="page" title="Overview (Ctrl+1)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10.5 10 4l7 6.5V17a1 1 0 0 1-1 1h-4v-5H8v5H4a1 1 0 0 1-1-1z"/></svg>Overview</button>
+      <button class="nav" data-view="activity" title="Activity (Ctrl+2)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10h4l2.5-6 3 12 2.5-6h4"/></svg>Activity <span class="count" id="nav-flags" hidden></span></button>
+      <button class="nav" data-view="sessions" title="Sessions (Ctrl+3)"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M10 5.5V10l3 2"/></svg>Sessions</button>
+      <button class="nav" data-view="rules" title="Rules (Ctrl+4)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5 16.5 5v5c0 4-2.8 6.5-6.5 7.5C6.300 16.500 3.500 14 3.500 10V5z"/><path d="m7 10 2.200 2.200L13 8.300"/></svg>Rules</button>
+      <button class="nav" data-view="settings" title="Settings (Ctrl+5)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h8M15 6h2M3 14h2M9 14h8"/><circle cx="13" cy="6" r="2"/><circle cx="7" cy="14" r="2"/></svg>Settings</button>
       <div class="conn" id="conn" role="status"><span class="dot"></span><span id="conn-text">Connecting…</span></div>
     </nav>
 
     <main>
       <div class="banner" id="offline" role="alert" hidden>
         <strong>AgentV Shield isn't running.</strong>
-        Nothing is being recorded right now. In a terminal, start it with <code>agentv start</code>, or run <code>agentv doctor</code> to see what's wrong.
-        <span class="muted" id="offline-retry">Retrying automatically…</span>
+        Your agents still work, but they are not being watched.
+        <span class="muted" id="offline-retry">Starting it again…</span>
+        <div class="actions"><button id="offline-start" class="primary">Start now</button></div>
       </div>
+      <div class="banner soft" id="problems" role="status" hidden></div>
       <!-- Overview -->
       <section id="view-overview" class="view active" aria-labelledby="h-overview">
         <header class="vhead">
@@ -32,19 +34,24 @@
         </header>
         <div class="panel welcome" id="welcome" hidden>
           <h2>Connect your first agent</h2>
-          <p>AgentV Shield is running, but has not seen an agent yet. In a terminal, run one of these, then start a new agent session:</p>
-          <table class="kv">
-            <tr><th>Claude Code</th><td><code>agentv setup claude-code</code></td></tr>
-            <tr><th>Any other agent</th><td><code>agentv run -- &lt;your agent&gt;</code></td></tr>
-            <tr><th>Not sure?</th><td><code>agentv setup</code> lists the agents on this computer and changes nothing</td></tr>
-          </table>
+          <p>AgentV Shield is running, but has not seen an agent yet.</p>
+          <div class="connect">
+            <div><strong>Claude Code</strong><p class="muted">Adds AgentV Shield to your Claude Code settings. You can undo this in Settings.</p>
+              <div class="actions"><button class="primary" id="w-connect">Connect Claude Code</button><span id="w-status" role="status"></span></div></div>
+            <div><strong>Any other command-line agent</strong><p class="muted">Start it through AgentV Shield, for example Codex:</p>
+              <div class="actions"><code class="cmd" id="w-run">agentv run -- codex</code><button id="w-copy">Copy</button></div></div>
+          </div>
+        </div>
+        <div class="panel protect" id="protect" hidden>
+          <div><strong id="pr-title"></strong><p class="muted" id="pr-text"></p></div>
+          <button id="pr-btn"></button>
         </div>
         <div class="tiles">
-          <div class="tile"><div class="label">Events</div><div class="value" id="t-events">—</div></div>
+          <div class="tile"><div class="label">Actions</div><div class="value" id="t-events">—</div></div>
           <div class="tile warn"><div class="label">Warnings</div><div class="value" id="t-warn">—</div></div>
           <div class="tile pause"><div class="label">Paused</div><div class="value" id="t-pause">—</div></div>
           <div class="tile"><div class="label">Sessions</div><div class="value" id="t-sessions">—</div></div>
-          <div class="tile"><div class="label">LLM spend</div><div class="value" id="t-spend">—</div><div class="sub" id="t-tokens"></div></div>
+          <div class="tile"><div class="label" title="Calculated from token counts and list prices. Your bill can differ.">AI cost (estimate)</div><div class="value" id="t-spend">—</div><div class="sub" id="t-tokens"></div></div>
         </div>
         <div class="cols">
           <div class="panel">
@@ -53,9 +60,9 @@
             <p class="empty" id="flags-empty" hidden>Nothing flagged today. Agents are being watched; warnings will appear here.</p>
           </div>
           <div class="panel">
-            <h2>Spend by model</h2>
+            <h2>Cost by model (estimate)</h2>
             <table class="kv" id="spend"></table>
-            <p class="empty" id="spend-empty" hidden>No LLM calls seen today. Route an agent through the gateway with <code>agentv setup</code>.</p>
+            <p class="empty" id="spend-empty" hidden>No AI requests seen today. Costs appear for agents that go through the gateway: <code>agentv setup claude-code --gateway</code></p>
             <h2>Background service</h2>
             <table class="kv" id="daemon"></table>
           </div>
@@ -67,11 +74,11 @@
         <header class="vhead">
           <h1 id="h-activity">Activity</h1>
           <div class="filters">
-            <label>Severity
-              <select id="f-sev"><option value="">All</option><option value="warn">Warn and above</option><option value="pause">Paused</option></select>
+            <label>Show
+              <select id="f-sev"><option value="">Everything</option><option value="warn">Flagged</option><option value="pause">Dangerous</option></select>
             </label>
             <label>Agent <select id="f-agent"><option value="">All</option></select></label>
-            <label class="grow">Search <input id="f-text" type="search" placeholder="target, rule, tool"></label>
+            <label class="grow">Search <input id="f-text" type="search" placeholder="Command, file, website or rule"></label>
             <button id="f-live" class="toggle on" aria-pressed="true">Live</button>
           </div>
         </header>
@@ -79,22 +86,22 @@
           <div class="tablewrap">
             <table class="events feedtable">
               <colgroup><col class="c-time"><col class="c-agent"><col class="c-action"><col><col class="c-flag"></colgroup>
-              <thead><tr><th>Time</th><th>Agent</th><th>Action</th><th>Target</th><th>Flag</th></tr></thead>
+              <thead><tr><th>Time</th><th>Agent</th><th>Action</th><th>What</th><th>Result</th></tr></thead>
               <tbody id="feed"></tbody>
             </table>
             <p class="empty pad" id="feed-empty" hidden></p>
           </div>
-          <aside class="detail" id="detail" aria-live="polite"><p class="empty">Select an event to see what happened and why.</p></aside>
+          <aside class="detail" id="detail" aria-live="polite"><p class="empty">Select an action to see what happened and why.</p></aside>
         </div>
       </section>
 
       <!-- Sessions -->
       <section id="view-sessions" class="view" aria-labelledby="h-sessions">
-        <header class="vhead"><h1 id="h-sessions">Sessions</h1><span class="hint">Last 7 days · ← → step through a replay</span></header>
+        <header class="vhead"><h1 id="h-sessions">Sessions</h1><span class="hint">Last 7 days. Pick one to replay it; use ← and → to step.</span></header>
         <div class="split">
           <div class="tablewrap narrow">
             <table class="events">
-              <thead><tr><th>Last active</th><th>Agent</th><th>Events</th><th>Flags</th><th>Cost</th></tr></thead>
+              <thead><tr><th>Last active</th><th>Agent</th><th>Actions</th><th>Flags</th><th>Cost</th></tr></thead>
               <tbody id="sessions"></tbody>
             </table>
           </div>
@@ -114,14 +121,20 @@
       <!-- Rules -->
       <section id="view-rules" class="view" aria-labelledby="h-rules">
         <header class="vhead"><h1 id="h-rules">Rules</h1>
-          <span class="hint">Watch logs and warns. Enforce lets a <em>pause</em>-severity rule hold the action until you decide.</span></header>
-        <div class="filters"><label class="grow">Find a rule <input id="r-filter" type="search" placeholder="id or description"></label></div>
-        <table class="rules"><thead><tr><th>Rule</th><th>Severity</th><th>Mode</th></tr></thead><tbody id="rules"></tbody></table>
+          <span class="hint">Every match is recorded and shown. Dangerous kinds can also pause until you decide.</span></header>
+        <div class="filters"><label class="grow">Find a rule <input id="r-filter" type="search" placeholder="For example: packages, secrets, delete"></label></div>
+        <table class="rules"><thead><tr><th>Rule</th><th>Kind</th><th>When it matches</th></tr></thead><tbody id="rules"></tbody></table>
       </section>
 
       <!-- Settings -->
       <section id="view-settings" class="view" aria-labelledby="h-settings">
         <header class="vhead"><h1 id="h-settings">Settings</h1></header>
+        <div class="panel">
+          <h2>Claude Code</h2>
+          <p id="cc-state" class="note">Checking…</p>
+          <div class="actions"><button id="cc-connect" class="primary">Connect</button><button id="cc-disconnect" class="quiet-danger">Disconnect</button><span id="cc-status" role="status"></span></div>
+          <p class="note">Other agents: start them with <code>agentv run -- &lt;agent&gt;</code>. <code>agentv setup</code> lists the ones on this computer.</p>
+        </div>
         <form id="settings" class="settings">
           <fieldset>
             <legend>Paused actions</legend>
@@ -131,8 +144,8 @@
           </fieldset>
           <fieldset>
             <legend>History</legend>
-            <label>Keep events for <input id="s-retention" type="number" min="1" max="3650" required> days</label>
-            <p class="note">Older events are removed once a day. The tamper-evident chain stays verifiable after removal.</p>
+            <label>Keep activity for <input id="s-retention" type="number" min="1" max="3650" required> days</label>
+            <p class="note">Older activity is deleted once a day.</p>
           </fieldset>
           <fieldset>
             <legend>Package checks</legend>
@@ -141,12 +154,12 @@
           </fieldset>
           <fieldset>
             <legend>Trusted domains</legend>
-            <p class="note">Uploads to these never trigger exfiltration rules. One per line; subdomains included.</p>
+            <p class="note">Uploads to these are never flagged. One per line; subdomains are included.</p>
             <textarea id="s-trusted" rows="4" spellcheck="false"></textarea>
           </fieldset>
           <fieldset>
             <legend>Never inspect (TLS bypass)</legend>
-            <p class="note">The gateway tunnels these without decrypting them (metadata only).</p>
+            <p class="note">The gateway passes these through without reading them. Only the address and size are recorded.</p>
             <textarea id="s-bypass" rows="3" spellcheck="false"></textarea>
           </fieldset>
           <div class="actions"><button type="submit" class="primary" id="s-save">Save settings</button><span id="s-status" role="status"></span></div>
@@ -161,7 +174,7 @@
 
         <div class="panel">
           <h2>Gateway certificate</h2>
-          <p class="note">The local CA can only vouch for LLM provider domains. Agents set up with <code>agentv setup</code> trust it on their own; installing it in Windows is needed for VS Code extensions such as Copilot.</p>
+          <p class="note">Lets the gateway read AI requests to count tokens and spot secrets. It works only for AI provider addresses, and its key never leaves this computer. Agents connected with <code>agentv setup</code> do not need it installed; VS Code extensions such as Copilot do.</p>
           <div class="actions">
             <button id="ca-status">Show status</button>
             <button id="ca-install">Install for my user…</button>
@@ -174,6 +187,7 @@
           <h2>Privacy</h2>
           <p id="p-stored"></p>
           <table class="kv"><tr><th>Data folder</th><td id="p-dir"></td></tr><tr><th>Team dashboard</th><td id="p-team"></td></tr></table>
+          <div class="actions"><button id="p-open" title="Copies a command that saves your activity as a file">Copy export command</button><button id="p-clear" class="quiet-danger">Delete all activity…</button><span id="p-status" role="status"></span></div>
         </div>
       </section>
     </main>

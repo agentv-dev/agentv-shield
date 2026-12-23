@@ -25,15 +25,15 @@ function render() {
   $("p-loading").hidden = true;
   if (shownId !== p.id) { shownId = p.id; arm(); }
   const ws = p.workspace ? p.workspace.split(/[\\/]/).filter(Boolean).pop() : "";
-  $("p-sub").textContent = `${p.agent}${ws ? " · " + ws : ""}`;
+  $("p-sub").textContent = `${agentName(p.agent)}${ws ? " · " + ws : ""}`;
   $("p-sub").title = p.workspace || "";
-  $("p-what").textContent = `${p.agent} wants to ${VERB[p.action_type] || "perform this action"}${p.tool ? " (" + p.tool + ")" : ""}:`;
+  $("p-what").textContent = `${agentName(p.agent)} wants to ${VERB[p.action_type] || "perform this action"}:`;
   $("p-target").textContent = p.target;
   const rules = clear($("p-rules"));
   for (const r of p.rules || []) {
-    rules.append(el("div.why", {}, el("strong", { text: r.id }), el("p", { text: r.explain }), r.description ? el("p.muted", { text: r.description }) : null));
+    rules.append(el("div.why", {}, el("strong", { text: ruleTitle(r.id), title: r.id }), el("p", { text: r.explain }), r.description ? el("p.muted", { text: r.description }) : null));
   }
-  $("p-queue").textContent = queue.length > 1 ? `${queue.length - 1} more action(s) waiting.` : "";
+  $("p-queue").textContent = queue.length > 1 ? `${queue.length - 1} more waiting after this one.` : "";
   tick();
 }
 
@@ -41,7 +41,7 @@ function tick() {
   const p = current();
   if (!p) return;
   const left = Math.max(0, Math.round((new Date(p.deadline) - Date.now()) / 1000));
-  $("p-count").textContent = `${left}s → ${p.timeout_action === "stop" ? "stop" : "allow"}`;
+  $("p-count").textContent = p.timeout_action === "stop" ? `Stops by itself in ${left} s` : `Runs by itself in ${left} s`;
   $("p-count").classList.toggle("urgent", left <= 10);
 }
 setInterval(tick, 500);
@@ -100,7 +100,7 @@ document.addEventListener("keydown", (k) => {
 api.on("shield://msg", (m) => {
   if (m.type === "pending") {
     if (!queue.some((x) => x.id === m.pending.id)) queue.push(m.pending);
-    if (queue.length === 1) { render(); $("b-stop").focus(); } else $("p-queue").textContent = `${queue.length - 1} more action(s) waiting.`;
+    if (queue.length === 1) { render(); $("b-stop").focus(); } else $("p-queue").textContent = `${queue.length - 1} more waiting after this one.`;
   } else if (m.type === "resolved") {
     const had = current()?.id === m.resolved.id;
     queue = queue.filter((x) => x.id !== m.resolved.id);
@@ -116,4 +116,4 @@ api.get("/v1/pending").then((list) => {
   if (!queue.length) { $("p-loading").textContent = "Nothing is paused right now."; setTimeout(() => { if (!queue.length) T.window.getCurrentWindow().close(); }, 1500); return; }
   render();
   $("b-stop").focus();
-}).catch((e) => { loaded = true; $("p-loading").textContent = "Could not reach the daemon: " + e; });
+}).catch((e) => { loaded = true; $("p-loading").textContent = "Could not reach AgentV Shield: " + e; });

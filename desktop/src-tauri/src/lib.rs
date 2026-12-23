@@ -20,6 +20,8 @@ struct Shared {
     last_notify: Mutex<Option<Instant>>,
     suppressed: Mutex<u32>,
     flags_seen: Mutex<u32>,
+    /// Why the background service could not be started, for the window.
+    start_error: Mutex<Option<String>>,
     /// View to show when the main window next loads (tray menu, --show,
     /// or a second launch).
     want_view: Mutex<Option<String>>,
@@ -118,7 +120,7 @@ async fn api_send(state: State<'_, Shared>, method: String, path: String, body: 
         && match method.as_str() {
             "POST" => path == "/v1/decide",
             "PUT" => path == "/v1/settings" || (path.starts_with("/v1/rules/") && path.ends_with("/mode")),
-            "DELETE" => path.starts_with("/v1/allowlist/"),
+            "DELETE" => path.starts_with("/v1/allowlist/") || path == "/v1/events",
             _ => false,
         };
     if !ok {
@@ -126,6 +128,47 @@ async fn api_send(state: State<'_, Shared>, method: String, path: String, body: 
     }
     let i = info(&state).await?;
     daemon::request(&i, &method, &path, Some(&body)).await
+}
+
+/// Starts the background service (a no-op when it runs).
+fn start_service() -> Result<(), String> {
+    let out = cli(&["start"])?;
+    if out.status.success() {
+        return Ok(());
+    }
+    let e = String::from_utf8_lossy(&out.stderr);
+    let e = e.trim().rsplit('\n').next().unwrap_or("").trim_start_matches("error: ");
+    Err(e.to_string())
+}
+
+#[tauri::command]
+async fn start_daemon(state: State<'_, Shared>) -> Result<(), String> {
+    let r = tauri::async_runtime::spawn_blocking(start_service).await.map_err(|e| e.to_string())?;
+    *state.start_error.lock().unwrap() = r.as_ref().err().cloned();
+    r
+}
+
+#[tauri::command]
+fn start_error(state: State<'_, Shared>) -> Option<String> {
+    state.start_error.lock().unwrap().clone()
+}
+
+/// Connects Claude Code (installs the hooks in the user's settings),
+/// disconnects it, or reports whether it is connected.
+#[tauri::command]
+async fn claude_code(action: String) -> Result<String, String> {
+    let args: &'static [&'static str] = match action.as_str() {
+        "check" => &["setup", "claude-code", "--check"],
+        "connect" => &["setup", "claude-code"],
+        "disconnect" => &["unsetup", "claude-code"],
+        _ => return Err("unknown action".into()),
+    };
+    let out = tauri::async_runtime::spawn_blocking(move || cli(args)).await.map_err(|e| e.to_string())??;
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().trim_start_matches("error: ").to_string())
+    }
 }
 
 /// CA actions run the CLI; `install` shows the OS consent dialog.
@@ -229,15 +272,51 @@ fn notify(app: &AppHandle, ev: &Value) {
     }
     *last = Some(now);
     let extra = std::mem::take(&mut *state.suppressed.lock().unwrap());
-    let rule = ev["rule_ids"][0].as_str().unwrap_or("rule");
+    let rule = ev["rule_ids"][0].as_str().unwrap_or("rule"); // for the log only
     let explain = ev["hits"][0]["explain"].as_str().unwrap_or("");
-    let agent = ev["agent"]["name"].as_str().unwrap_or("agent");
+    let agent = agent_name(ev["agent"]["name"].as_str().unwrap_or("agent"));
     let mut body = format!("{agent}: {explain}");
     if extra > 0 {
         body.push_str(&format!(" (+{extra} more)"));
     }
-    let shown = app.notification().builder().title(format!("AgentV Shield · {rule}")).body(body).show();
+    let shown = app.notification().builder().title("AgentV Shield warning").body(body).show();
     eprintln!("agentv-tray: notification {rule}: {}", if shown.is_ok() { "shown" } else { "failed" });
+}
+
+/// Product names for the agents users know by name.
+fn agent_name(id: &str) -> &str {
+    match id {
+        "claude-code" => "Claude Code",
+        "codex-cli" => "Codex",
+        "gemini-cli" => "Gemini CLI",
+        "copilot-cli" => "Copilot CLI",
+        "cursor-cli" => "Cursor CLI",
+        "qwen-code" => "Qwen Code",
+        "cline-cli" => "Cline",
+        "aider" => "Aider",
+        "opencode" => "OpenCode",
+        "goose" => "Goose",
+        "amp" => "Amp",
+        "crush" => "Crush",
+        other => other,
+    }
+}
+
+/// Restarts of the background service: at most MAX_STARTS in START_WINDOW,
+/// and not in the first GRACE, when an update may be restarting it itself.
+const GRACE: Duration = Duration::from_secs(3);
+const MAX_STARTS: usize = 5;
+const START_WINDOW: Duration = Duration::from_secs(600);
+
+/// Whether to start the service now, given how long it has been gone and
+/// the earlier attempts.
+fn should_start(down: Duration, starts: &mut Vec<Instant>, now: Instant) -> bool {
+    starts.retain(|t| now.duration_since(*t) < START_WINDOW);
+    if down < GRACE || starts.len() >= MAX_STARTS {
+        return false;
+    }
+    starts.push(now);
+    true
 }
 
 fn handle(app: &AppHandle, msg: Value) {
@@ -272,6 +351,9 @@ fn handle(app: &AppHandle, msg: Value) {
 
 async fn stream_loop(app: AppHandle) {
     let mut backoff = 1u64;
+    let mut starts: Vec<Instant> = Vec::new();
+    let mut down_since = Instant::now();
+    let mut crashed = false;
     loop {
         let state = app.state::<Shared>();
         match info(&state).await {
@@ -282,6 +364,7 @@ async fn stream_loop(app: AppHandle) {
                     let mut c = st.connected.lock().unwrap();
                     if !*c {
                         *c = true;
+                        *st.start_error.lock().unwrap() = None;
                         let _ = a.emit("shield://conn", true);
                         set_tooltip(&a, "AgentV Shield — watching");
                     }
@@ -300,12 +383,44 @@ async fn stream_loop(app: AppHandle) {
         let was = std::mem::replace(&mut *state.connected.lock().unwrap(), false);
         if was {
             backoff = 1;
+            down_since = Instant::now();
+            crashed = true;
         }
         let _ = app.emit("shield://conn", false);
-        set_tooltip(&app, "AgentV Shield — daemon not running");
+        set_tooltip(&app, "AgentV Shield — not running: agents are not watched");
         tokio::time::sleep(Duration::from_secs(backoff)).await;
         backoff = (backoff * 2).min(10);
+        if should_start(down_since.elapsed(), &mut starts, Instant::now()) {
+            let r = tauri::async_runtime::spawn_blocking(start_service).await.unwrap_or_else(|e| Err(e.to_string()));
+            eprintln!("agentv-tray: started the background service: {r:?}");
+            if r.is_ok() && std::mem::take(&mut crashed) {
+                let _ = app
+                    .notification()
+                    .builder()
+                    .title("AgentV Shield restarted")
+                    .body("It had stopped unexpectedly. Agents are being watched again.")
+                    .show();
+            }
+            let e = r.err();
+            *state.start_error.lock().unwrap() = e.clone();
+            let _ = app.emit("shield://start-error", e);
+            backoff = 1;
+        }
     }
+}
+
+/// Stops the background service, then this app, so nothing restarts it.
+fn stop_all(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<Shared>();
+        if let Ok(i) = info(&state).await {
+            let body = serde_json::json!({"reason": "stopped from the tray"});
+            if let Err(e) = daemon::request(&i, "POST", "/v1/shutdown", Some(&body)).await {
+                eprintln!("agentv-tray: stop: {e}");
+            }
+        }
+        app.exit(0);
+    });
 }
 
 // ------------------------------------------------------------ app
@@ -327,7 +442,16 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_notification::init())
         .manage(Shared::default())
-        .invoke_handler(tauri::generate_handler![api_get, api_send, ca_action, connection, start_view])
+        .invoke_handler(tauri::generate_handler![
+            api_get,
+            api_send,
+            ca_action,
+            claude_code,
+            connection,
+            start_daemon,
+            start_error,
+            start_view
+        ])
         .setup(|app| {
             if std::env::args().any(|a| a == "--quit") {
                 app.handle().exit(0); // none was running
@@ -340,8 +464,9 @@ pub fn run() {
             let pending = MenuItem::with_id(app, "pending", "Show paused actions", true, None::<&str>)?;
             let sep = PredefinedMenuItem::separator(app)?;
             let sep2 = PredefinedMenuItem::separator(app)?;
-            let quit = MenuItem::with_id(app, "quit", "Quit tray app (daemon keeps running)", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &sep, &activity, &sessions, &settings, &pending, &sep2, &quit])?;
+            let quit = MenuItem::with_id(app, "quit", "Hide this icon (keeps watching)", true, None::<&str>)?;
+            let stop = MenuItem::with_id(app, "stop", "Stop AgentV Shield until next login", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&open, &sep, &activity, &sessions, &settings, &pending, &sep2, &quit, &stop])?;
             TrayIconBuilder::with_id("main")
                 .icon(app.default_window_icon().cloned().expect("app icon"))
                 .tooltip("AgentV Shield — connecting…")
@@ -351,6 +476,7 @@ pub fn run() {
                     "open" => show_main(app),
                     "pending" => open_pause(app),
                     "quit" => app.exit(0),
+                    "stop" => stop_all(app.clone()),
                     id => {
                         if let Some(v) = id.strip_prefix("view:") {
                             open_view(app, Some(v.to_string()));
@@ -380,4 +506,21 @@ pub fn run() {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn service_restarts_are_limited() {
+        let t0 = Instant::now();
+        let mut s = Vec::new();
+        assert!(!should_start(Duration::from_secs(1), &mut s, t0), "an update restarts it itself");
+        for i in 0..MAX_STARTS {
+            assert!(should_start(GRACE, &mut s, t0 + Duration::from_secs(i as u64)));
+        }
+        assert!(!should_start(GRACE, &mut s, t0 + Duration::from_secs(60)), "a crash loop must end");
+        assert!(should_start(GRACE, &mut s, t0 + START_WINDOW + Duration::from_secs(60)));
+    }
 }
