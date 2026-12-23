@@ -96,7 +96,7 @@ async function loadOverview() {
   row("Version", st.version);
   row("Running for", fmt.span(st.uptime));
   row("Rules", `${st.rules} active` + (st.rules_enforcing ? `, ${st.rules_enforcing} set to pause` : ""));
-  row("Gateway", st.gateway ? `On · ${fmt.int(st.gateway.inspected_requests)} requests read` : "Off");
+  row("Gateway", st.gateway ? `On · ${fmt.int(t.gateway)} requests seen today` : "Off");
   row("History key", st.keystore ? "Kept in your system's keystore" : "Kept in a file (no system keystore found)");
 
   const flags = await api.get("/v1/events?severity=warn&since=24h&limit=50").catch(() => []);

@@ -18,6 +18,10 @@ func Describe(p Proc) Proc {
 // (another user's process, or not supported on this OS).
 func Cwd(pid uint32) string { return cwd(pid) }
 
+// Env returns the named environment variables pid was started with, where
+// the system lets us read them (Linux).
+func Env(pid uint32, names ...string) map[string]string { return environ(pid, names) }
+
 // Alive reports whether pid is in the process table.
 func Alive(pid uint32) bool {
 	ps, err := recentList(250 * time.Millisecond)

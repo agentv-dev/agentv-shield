@@ -16,7 +16,7 @@
   {
     "id": "destructive.git_reset_hard",
     "category": "destructive",
-    "description": "git reset --hard discards uncommitted work. (M1 flags every use; checking for a dirty tree is planned.)",
+    "description": "git reset --hard discards uncommitted work. Every use is flagged, even when nothing would be lost.",
     "severity": "warn",
     "mode": "watch"
   },
