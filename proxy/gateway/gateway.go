@@ -365,6 +365,10 @@ func (g *Gateway) serveUpstream(w http.ResponseWriter, r *http.Request, scheme, 
 		host, port = hostport, map[string]string{"https": "443", "http": "80"}[scheme]
 	}
 	host = strings.ToLower(host)
+	// A provider may answer before the prompt has finished uploading. By
+	// default an HTTP/1 server then swallows the rest of the request itself,
+	// racing the upload to the provider and cutting the exchange short.
+	_ = http.NewResponseController(w).EnableFullDuplex()
 	hrStart := hrtime.Now()
 	rec := &Record{Kind: "http", Agent: id.agent, Session: id.session, Host: host, Port: port, Method: r.Method, Path: r.URL.Path, Inspected: true, Start: time.Now()}
 	for k := range r.URL.Query() {
