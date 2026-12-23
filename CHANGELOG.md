@@ -4,14 +4,23 @@ All notable changes to this project are recorded here. Format follows Keep a Cha
 
 ## [Unreleased]
 
-## [Unreleased]
+## [0.9.0-beta.3] - 2026-12-23
+The app window is now included, and AgentV Shield recovers by itself when something breaks.
 
 ### Added
 - **The tray app is now part of the download** (Windows x64, Linux x64). Earlier betas left it out, so an installed copy had no live window, no notifications and no Pause dialog. It starts at login, appears in the Start menu, updates and rolls back with the rest, and is removed by `agentv uninstall`.
-- `agentv start` starts everything; `agentv open` opens the window.
+- `agentv start` starts everything, `agentv stop` stops it until the next login, and `agentv open` opens the window.
+- **It restarts itself.** If the background service crashes or is killed, the tray app starts it again within seconds, at most 5 times in 10 minutes, and tells you.
+- **It survives damaged files.** A damaged history is set aside and a new one started; damaged settings go back to the last working copy. The window and `agentv doctor` say what happened.
+- Connect or disconnect Claude Code with one click, and turn pausing on for all dangerous actions with one button.
+- Delete all recorded activity from Settings, or save it with `agentv export FILE`.
+- Problems such as a full disk, a taken gateway port or unusable custom rules are shown in the window.
 - `agentv doctor` says when the tray app is missing or not running.
 
 ### Changed
+- The window uses plain names for rules, agents and results instead of internal codes, groups rules by subject, and has icons and a calmer layout.
+- Rules that can only warn no longer show an "enforce" choice that did nothing.
+- Costs are labelled as estimates: they come from token counts and list prices.
 - Clearer command line: short `agentv help` (everything is in `agentv help all`), suggestions for mistyped commands, and a plain message when AgentV Shield is not running.
 - Much lighter on Windows: with one active agent, the background service went from about 47% to 5% of one CPU core (i5-7200U). It reads the process table only when an agent could have started something.
 - The window shows how to connect an agent until the first one is seen.
@@ -19,6 +28,7 @@ All notable changes to this project are recorded here. Format follows Keep a Cha
 - The SBOM and third-party notices cover the tray app.
 
 ### Fixed
+- `agentv events --limit` above 10,000 silently returned 100 events; it now returns 10,000.
 - Gateway: when a provider began answering before a prompt had finished uploading, part of the prompt could be lost. The upload now always completes.
 
 ### Security

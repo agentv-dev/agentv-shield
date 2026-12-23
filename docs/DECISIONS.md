@@ -202,3 +202,6 @@ Install commands and `agentv update` use GitHub's `releases/latest/download`, wh
 
 ## D-067 · 2026-12-23 · Accepted — Releases must contain the tray app
 The tray app was built and tested in CI but never packed, so installed copies could not show or answer a Pause. Each platform now builds it natively and passes it to the release tool (`-tray os-arch=path`); CI fails if the Linux dry run lacks it. It is optional to the updater, because macOS and ARM have no build yet. After an update the running tray app is restarted: `agentvd` accepts decisions only from the installed program, not from its renamed old copy.
+
+## D-068 · 2026-12-23 · Accepted — Recover rather than refuse to start
+A damaged history or settings file used to stop the daemon from starting, and on Windows nothing restarted it after a crash. Being unprotected is worse than losing history, so damaged files are set aside (never deleted, except by retention or at the user's request), the last working settings are restored, and the tray app restarts the service (5 times in 10 minutes at most). Every recovery is shown to the user. Consequence: someone who can already write to the data folder can make the daemon start with an empty history; this is visible in the window and leaves the old file behind.
