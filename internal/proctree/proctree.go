@@ -20,6 +20,7 @@ type Proc struct {
 	Exe     string // full path, when readable
 	Cmdline string // when readable
 	Born    int64  // start time, comparable between processes; 0 where not read (only Windows sets it)
+	TTY     int    // controlling terminal, 0 when none (Linux)
 	Seen    time.Time
 }
 

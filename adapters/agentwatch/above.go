@@ -23,7 +23,7 @@ func AgentAbove(pid uint32) (string, error) {
 	if runtime.GOOS == "windows" {
 		root = windowsRoot
 	}
-	return agentAbove(pid, ps, proctree.Describe, root)
+	return agentAbove(pid, ps, proctree.Describe, root, markedBy)
 }
 
 // ErrOrphan: whoever started the process has exited. On Windows that hides
@@ -50,7 +50,7 @@ func windowsRoot(p proctree.Proc) bool {
 
 // agentAbove does the work of AgentAbove. isRoot is nil on systems that give
 // orphans a new parent; there a cut chain cannot be seen.
-func agentAbove(pid uint32, ps []proctree.Proc, describe func(proctree.Proc) proctree.Proc, isRoot func(proctree.Proc) bool) (string, error) {
+func agentAbove(pid uint32, ps []proctree.Proc, describe func(proctree.Proc) proctree.Proc, isRoot func(proctree.Proc) bool, marked func(proctree.Proc) string) (string, error) {
 	by := make(map[uint32]proctree.Proc, len(ps))
 	for _, p := range ps {
 		by[p.PID] = p
@@ -60,8 +60,11 @@ func agentAbove(pid uint32, ps []proctree.Proc, describe func(proctree.Proc) pro
 		return "", fmt.Errorf("process %d is gone", pid)
 	}
 	chain := ancestors(self, by)
-	for _, p := range append([]proctree.Proc{self}, chain...) {
+	procs := append([]proctree.Proc{self}, chain...)
+	for i, p := range procs {
 		d := describe(p)
+		d.TTY = p.TTY
+		procs[i] = d
 		if a := Detect(d); a != "" {
 			return a, nil
 		}
@@ -70,9 +73,19 @@ func agentAbove(pid uint32, ps []proctree.Proc, describe func(proctree.Proc) pro
 			return "started by agentv run", nil
 		}
 	}
+	if marked != nil {
+		for _, p := range procs {
+			if a := marked(p); a != "" {
+				return a, nil
+			}
+		}
+	}
 	if len(chain) >= maxAncestors {
 		// Nesting shells must not push the agent out of sight.
 		return "", fmt.Errorf("process %d is nested too deeply to tell who started it", pid)
+	}
+	if detached(procs) {
+		return "", ErrDetached
 	}
 	if isRoot != nil {
 		top := self

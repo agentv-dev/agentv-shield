@@ -554,6 +554,7 @@ type Stats struct {
 	Sessions  int64              `json:"sessions"`
 	LastEvent time.Time          `json:"last_event"`
 	AllTime   int64              `json:"all_time"`
+	Gateway   int64              `json:"gateway"` // recorded by the network gateway
 }
 
 // HostKey is a keyed hash of a hostname, so the seen-hosts table does not
@@ -624,6 +625,7 @@ func (s *Store) Stats(since time.Time) (Stats, error) {
 		}
 		rows.Close()
 	}
+	_ = s.db.QueryRow(`SELECT COUNT(*) FROM events WHERE ts >= ? AND layer = 'proxy'`, ms).Scan(&st.Gateway)
 	var last sql.NullInt64
 	_ = s.db.QueryRow(`SELECT MAX(ts), COUNT(*) FROM events`).Scan(&last, &st.AllTime)
 	if last.Valid {

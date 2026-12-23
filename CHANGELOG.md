@@ -6,10 +6,11 @@ All notable changes to this project are recorded here. Format follows Keep a Cha
 
 ### Security
 - **Windows: an agent could still weaken AgentV Shield from inside a Git Bash script.** Git Bash runs scripts through a helper that exits at once, which hid the agent from the check added in beta.2. A change is now refused when the program that started the request is gone, unless it comes from the tray app. If your own terminal is refused for this reason, use the window or a new PowerShell window.
+- **Background and scheduled jobs can no longer weaken AgentV Shield** (Linux, and Task Scheduler on Windows). A process an agent detaches, or runs through cron, hangs directly below the system and used to pass for the user. On Linux, the marker that Claude Code and Gemini CLI give their commands is recognised too.
 
 ### Added
 - **You are told when an agent tries to weaken AgentV Shield.** A refused change (switching a rule to watch, changing the pause timeout, stopping the service, deleting the history) now shows a notification, counts as a warning and names the agent. Before, it was only written to the log, so an attempt hidden in a script went unnoticed.
-- **A warning when an agent sets something to run later:** scheduled tasks, cron and `at` jobs, Windows services, registry Run keys, systemd timers and launchd jobs. Start-up files were already covered. Raised by a reader of our dev.to article.
+- **A warning when an agent sets something to run later:** scheduled tasks, cron and `at` jobs, Windows services, registry Run keys, systemd timers and launchd jobs. Start-up files were already covered. Shell, PowerShell and batch scripts are checked as well when the agent runs them. Raised by a reader of our dev.to article.
 
 ## [0.9.0-beta.3] - 2026-12-23
 The app window is now included, and AgentV Shield recovers by itself when something breaks.

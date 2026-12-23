@@ -95,10 +95,29 @@ func TestAgentCannotWeakenRules(t *testing.T) {
 		t.Fatal("an agent took the rule out of Enforce mode")
 	}
 
+	// Detached from the agent, the request is still not the user's.
+	if setsid, err := exec.LookPath("setsid"); err == nil && runtime.GOOS == "linux" {
+		log := filepath.Join(c.dir, "detached.log")
+		cmd := exec.Command(shell, "-c", `"$1" -f "$0" > "$2" 2>&1 < /dev/null`, me, setsid, log)
+		cmd.Env = append(os.Environ(), "AGENTV_TEST_WEAKEN="+ep)
+		if err := cmd.Run(); err != nil {
+			t.Fatal(err)
+		}
+		var out []byte
+		for i := 0; i < 100 && len(out) == 0; i++ {
+			time.Sleep(50 * time.Millisecond)
+			out, _ = os.ReadFile(log)
+		}
+		if !strings.HasPrefix(string(out), "403") || mode() != "enforce" {
+			t.Errorf("detached request: %s (mode %s)", out, mode())
+		}
+		t.Logf("detached: %s", out)
+	}
+
 	// The same request from the user's own shell works — unless this test
 	// itself runs under an agent, where it must be refused too.
 	above, err := agentwatch.AgentAbove(uint32(os.Getpid()))
-	if errors.Is(err, agentwatch.ErrOrphan) {
+	if errors.Is(err, agentwatch.ErrOrphan) || errors.Is(err, agentwatch.ErrDetached) {
 		above = "a program that has exited"
 	} else if err != nil {
 		t.Fatal(err)

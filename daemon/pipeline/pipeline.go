@@ -31,8 +31,9 @@ type Capture struct {
 	Tool      string
 	Target    string
 	Path      string
-	Raw       string // command line, for exec
-	Shell     string // bash | powershell
+	Raw       string             // command line, for exec
+	Shell     string             // bash | powershell
+	Cmds      []cmdparse.Command // already parsed commands, instead of Raw
 	Details   map[string]any
 	// CorrelationKey links related events (e.g. Claude Code tool_use_id).
 	CorrelationKey string
@@ -309,6 +310,9 @@ func (p *Pipeline) Process(c Capture) (*event.Event, Outcome, []event.RuleHit) {
 		ev.ActionType = classify(cmds)
 		ev.Details = p.enrichExec(ev.Details, cmds)
 	}
+	if c.Cmds != nil {
+		cmds = c.Cmds
+	}
 	tParse := hrtime.Now()
 
 	if c.CorrelationKey != "" {
@@ -383,6 +387,9 @@ func (p *Pipeline) Process(c Capture) (*event.Event, Outcome, []event.RuleHit) {
 		hits, ev.Details = p.dedupeAcrossLayers(c, ev.Target, hits, ev.Details)
 		if supplyDone != nil {
 			p.followUp(c, cmds, ev.ID, supplyDone, hits)
+		}
+		if raw != "" && len(cmds) > 0 && phase == "pre" && c.RulePrefix == "" && !hasPrefix(hits, scriptRules) {
+			p.checkScripts(c, ev.ID, raw, cmds, eng)
 		}
 		outcome = p.apply(ev, hits, c.Synchronous)
 		if c.Refused {
@@ -573,6 +580,15 @@ func classify(cmds []cmdparse.Command) event.ActionType {
 		return event.PackageInstall
 	}
 	return event.Exec
+}
+
+func hasPrefix(hits []event.RuleHit, prefix string) bool {
+	for _, h := range hits {
+		if strings.HasPrefix(h.ID, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 func contains(xs []string, s string) bool {

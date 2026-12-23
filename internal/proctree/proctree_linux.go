@@ -41,7 +41,11 @@ func (osState) list() ([]Proc, error) {
 			continue
 		}
 		ppid, _ := strconv.ParseUint(f[1], 10, 32)
-		out = append(out, Proc{PID: uint32(pid), PPID: uint32(ppid), Name: s[i+1 : j]})
+		tty := 0
+		if len(f) > 4 { // state ppid pgrp session tty_nr
+			tty, _ = strconv.Atoi(f[4])
+		}
+		out = append(out, Proc{PID: uint32(pid), PPID: uint32(ppid), Name: s[i+1 : j], TTY: tty})
 	}
 	return out, nil
 }
@@ -67,6 +71,25 @@ func (osState) details(t *tracked) {
 func (osState) exited(t *tracked, present bool) (int, bool, bool) { return 0, false, !present }
 
 func (osState) release(*tracked) {}
+
+// environ returns the named variables a process was started with. Only
+// these are kept: the rest may hold secrets.
+func environ(pid uint32, names []string) map[string]string {
+	b, err := os.ReadFile("/proc/" + strconv.FormatUint(uint64(pid), 10) + "/environ")
+	if err != nil {
+		return nil
+	}
+	out := map[string]string{}
+	for _, kv := range strings.Split(string(b), "\x00") {
+		k, v, _ := strings.Cut(kv, "=")
+		for _, n := range names {
+			if k == n {
+				out[k] = v
+			}
+		}
+	}
+	return out
+}
 
 func cwd(pid uint32) string {
 	s, _ := os.Readlink("/proc/" + strconv.FormatUint(uint64(pid), 10) + "/cwd")

@@ -23,6 +23,8 @@ type Command struct {
 	Sudo      bool     `json:"sudo,omitempty"`
 	// Inputs are files read through input redirection (`wc -l < .env`).
 	Inputs []string `json:"inputs,omitempty"`
+
+	word string // the name as written, with its path and extension
 }
 
 const maxDepth = 4
@@ -203,7 +205,7 @@ func simple(words []string, depth int) []Command {
 		}
 		return []Command{{Name: Normalize(orig[0]), Args: orig[1:], Sudo: sudo}}
 	}
-	c := Command{Name: Normalize(words[0]), Args: words[1:], Sudo: sudo}
+	c := Command{Name: Normalize(words[0]), Args: words[1:], Sudo: sudo, word: words[0]}
 	out := []Command{c}
 	// eval runs its arguments as a script (Claude Code wraps every command
 	// as `bash -c "… && eval '<command>' …"`).

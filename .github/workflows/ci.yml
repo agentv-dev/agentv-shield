@@ -46,15 +46,20 @@ jobs:
         run: go test -race -count=1 ./...
       - name: rule fixtures and false-positive budget
         run: go run ./cmd/agentv rules test
-      - name: MSI builds (WiX)
+      - name: MSI installs, upgrades and uninstalls
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          go build -trimpath -o msi-bin\agentvd.exe ./cmd/agentvd
-          go build -trimpath -o msi-bin\agentv.exe ./cmd/agentv
-          Copy-Item msi-bin\agentv.exe msi-bin\agentv-tray.exe   # stand-in: this only checks the recipe
           dotnet tool install --global wix --version 5.0.2
-          wix build deploy\packaging\agentv.wxs -arch x64 -d Version=0.0.1 -d BinDir=msi-bin -d IconFile=desktop\src-tauri\icons\icon.ico -o msi-check.msi
+          foreach ($v in '0.0.1', '0.0.2') {
+            $ld = "-X github.com/agentv-dev/agentv-shield/daemon.Version=$v"
+            go build -trimpath -ldflags $ld -o msi-$v\agentvd.exe ./cmd/agentvd
+            go build -trimpath -ldflags $ld -o msi-$v\agentv.exe ./cmd/agentv
+            Copy-Item msi-$v\agentv.exe msi-$v\agentv-tray.exe   # stand-in: the tray is built in its own job
+            wix build deploy\packaging\agentv.wxs -arch x64 -d Version=$v -d BinDir=msi-$v -d IconFile=desktop\src-tauri\icons\icon.ico -o msi-$v.msi
+            if ($LASTEXITCODE) { exit 1 }
+          }
+          deploy\packaging\test-msi.ps1 -Old "$PWD\msi-0.0.1.msi" -New "$PWD\msi-0.0.2.msi"
       - name: cross-build
         if: runner.os == 'Linux'
         run: |
