@@ -1,6 +1,5 @@
 # AgentV Shield CI: runs on every pull request and on pushes to main.
-# Third-party actions are pinned to release tags; replace them with commit
-# SHAs before the first public release (release checklist).
+# Third-party actions are pinned to commit SHAs; Dependabot proposes updates.
 name: ci
 
 on:
@@ -24,8 +23,8 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: go.mod
       - name: vet
@@ -48,8 +47,9 @@ jobs:
         run: |
           go build -trimpath -o msi-bin\agentvd.exe ./cmd/agentvd
           go build -trimpath -o msi-bin\agentv.exe ./cmd/agentv
+          Copy-Item msi-bin\agentv.exe msi-bin\agentv-tray.exe   # stand-in: this only checks the recipe
           dotnet tool install --global wix --version 5.0.2
-          wix build deploy\packaging\agentv.wxs -arch x64 -d Version=0.0.1 -d BinDir=msi-bin -o msi-check.msi
+          wix build deploy\packaging\agentv.wxs -arch x64 -d Version=0.0.1 -d BinDir=msi-bin -d IconFile=desktop\src-tauri\icons\icon.ico -o msi-check.msi
       - name: cross-build
         if: runner.os == 'Linux'
         run: |
@@ -62,17 +62,18 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           go run ./tools/site -out site-dist
-          go run ./tools/release build -version 0.0.0-ci -only linux/amd64 -base-url https://example.invalid -out dist
+          go run ./tools/release build -version 0.0.0-ci -only linux/amd64 -tray linux-amd64=/bin/true -base-url https://example.invalid -out dist
           sh -n dist/install.sh
-          tar -tzf dist/agentv_0.0.0-ci_linux_amd64.tar.gz
+          tar -tzf dist/agentv_0.0.0-ci_linux_amd64.tar.gz | tee files.txt
+          grep -qx agentv-tray files.txt   # a release without the tray app shipped once
 
   performance:
     # Latency thresholds from bench/README.md, on a quiet runner.
     runs-on: ubuntu-latest
     needs: go
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: go.mod
       - name: hook round trip and gateway overhead
@@ -94,8 +95,8 @@ jobs:
       run:
         working-directory: desktop/src-tauri
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - name: Linux webview dependencies
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
@@ -107,6 +108,19 @@ jobs:
         run: cargo build --locked
       - name: clippy
         run: cargo clippy --locked -- -D warnings
+      - name: tray app starts and quits (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y xvfb dbus-x11
+          bin=$PWD/target/debug/agentv-desktop
+          dbus-run-session -- xvfb-run -a sh -c '
+            "$1" --show & pid=$!
+            sleep 8
+            kill -0 $pid || { echo "the tray app exited early"; exit 1; }
+            "$1" --quit
+            for i in 1 2 3 4 5 6 7 8 9 10; do kill -0 $pid 2>/dev/null || exit 0; sleep 1; done
+            echo "the tray app did not quit"; kill $pid; exit 1
+          ' sh "$bin"
 
   vscode:
     name: vscode extension (${{ matrix.os }})
@@ -119,8 +133,8 @@ jobs:
       run:
         working-directory: vscode
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
       - run: npm ci --no-fund
@@ -138,10 +152,10 @@ jobs:
   security:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: go.mod
       - name: Go vulnerabilities (called code)
@@ -157,14 +171,14 @@ jobs:
     name: third-party licences
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: go.mod
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       # Fails on GPL/AGPL dependencies; uploads the notices for review.
       - name: Go binaries
         run: go run ./tools/notices -go ./cmd/agentvd,./cmd/agentv,./cmd/agentv-sensor -goos windows -deny-gpl -out notices-go.txt
@@ -172,7 +186,7 @@ jobs:
         run: |
           (cd desktop && npm ci --no-fund --no-audit)
           go run ./tools/notices -cargo desktop/src-tauri -title "AgentV Shield tray app" -deny-gpl -out notices-desktop.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: third-party-notices
           path: notices-*.txt
