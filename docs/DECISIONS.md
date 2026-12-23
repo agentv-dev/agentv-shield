@@ -196,3 +196,6 @@ Everything is free and in one public repository under Apache-2.0: the daemon, CL
 
 ## D-065 · 2026-12-23 · Accepted — Agents may not change AgentV Shield's own protection
 Only the tray app can answer a Pause (S6), but any process with the admin token could still weaken the rules. Requests that change protection now identify the caller by its process ID and walk up its parents: if an AI agent is found, or the chain is too deep to follow, the request is refused. The check covers every change, including ones that strengthen protection, so the rule is simple to explain. Restricting changes to the tray app was rejected: it would break the CLI for people without a desktop. Limits are listed in the threat model (S7).
+
+## D-066 · 2026-12-23 · Accepted — The newest beta is "latest" until there is a stable release
+Install commands and `agentv update` use GitHub's `releases/latest/download`, which ignores pre-releases, so with only pre-releases published both failed. Until the first stable version, betas are published as normal releases with "beta" in the name. After that they are marked as pre-releases again, and the beta channel will need its own fixed address before the first stable release ships.

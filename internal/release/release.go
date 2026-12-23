@@ -5,6 +5,7 @@
 package release
 
 import (
+	"cmp"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
@@ -149,10 +150,35 @@ func Compare(a, b string) int {
 		return 1
 	case preb == "":
 		return -1
-	case prea < preb:
-		return -1
 	}
-	return 1
+	return comparePre(prea, preb)
+}
+
+// comparePre orders pre-release tags as SemVer does: dot-separated parts,
+// numbers by value (beta.10 is after beta.2) and before words.
+func comparePre(a, b string) int {
+	a, _, _ = strings.Cut(a, "+")
+	b, _, _ = strings.Cut(b, "+")
+	as, bs := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < len(as) && i < len(bs); i++ {
+		if as[i] == bs[i] {
+			continue
+		}
+		na, ea := strconv.ParseUint(as[i], 10, 64)
+		nb, eb := strconv.ParseUint(bs[i], 10, 64)
+		switch {
+		case ea == nil && eb == nil && na != nb:
+			return cmp.Compare(na, nb)
+		case ea == nil && eb == nil:
+			continue
+		case ea == nil:
+			return -1
+		case eb == nil:
+			return 1
+		}
+		return strings.Compare(as[i], bs[i])
+	}
+	return cmp.Compare(len(as), len(bs))
 }
 
 func split(v string) ([3]int, string) {

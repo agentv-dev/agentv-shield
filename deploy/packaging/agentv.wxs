@@ -12,7 +12,8 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package Name="AgentV Shield" Manufacturer="AgentV Shield" Version="$(var.Version)"
            UpgradeCode="6B0E8D2A-3C1F-4B7E-9A55-2F4D8C1E7A30" Scope="perMachine" Compressed="yes">
-    <MajorUpgrade DowngradeErrorMessage="A newer version of AgentV Shield is already installed." />
+    <!-- MSI versions drop "-beta.N", so betas of one version look the same: replace them. -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of AgentV Shield is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
     <StandardDirectory Id="ProgramFiles64Folder">

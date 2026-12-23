@@ -64,7 +64,8 @@ jobs:
             export AGENTV_SIGN_DARWIN='rcodesign sign --p12-file "$RUNNER_TEMP/cert.p12" --p12-password "$P12_PASSWORD" --code-signature-flags runtime "$1"'
           fi
           go run ./tools/release build -version "${{ steps.v.outputs.version }}" -channel "${{ steps.v.outputs.channel }}" \
-            -base-url "https://github.com/${{ vars.RELEASES_REPO || github.repository }}/releases/download/${GITHUB_REF_NAME}" -out dist
+            -base-url "https://github.com/${{ vars.RELEASES_REPO || github.repository }}/releases/download/${GITHUB_REF_NAME}" \
+            -update-url "https://github.com/${{ vars.RELEASES_REPO || github.repository }}/releases/latest/download" -out dist
           rm -f "$RUNNER_TEMP/cert.pfx" "$RUNNER_TEMP/cert.p12"
       - name: notarize (macOS)
         if: ${{ env.HAS_APPLE == 'true' }}
@@ -135,8 +136,16 @@ jobs:
         env:
           GH_TOKEN: ${{ vars.RELEASES_REPO && secrets.RELEASES_TOKEN || github.token }}
         run: |
-          pre=""; [ "${{ needs.build.outputs.channel }}" = "beta" ] && pre="--prerelease"
+          repo="${{ vars.RELEASES_REPO || github.repository }}"
+          # The install commands and `agentv update` use releases/latest, which
+          # skips pre-releases. Until there is a stable release, the newest
+          # beta is "latest"; after that, betas are marked as pre-releases.
+          pre="--latest"
+          if [ "${{ needs.build.outputs.channel }}" = "beta" ]; then
+            stable=$(gh release list --repo "$repo" --limit 100 --json tagName --jq '[.[] | select(.tagName | contains("-") | not)] | length')
+            if [ "$stable" != "0" ]; then pre="--prerelease"; fi
+          fi
           # *.json also matches the *.cdx.json SBOMs; upload each file once.
           mapfile -t files < <(ls -1 dist/*.zip dist/*.tar.gz dist/*.cdx.json dist/*.deb dist/*.rpm dist/*.msi dist/SHA256SUMS dist/SHA256SUMS.sig \
             dist/*.json dist/*.json.sig dist/install.sh dist/install.ps1 2>/dev/null | sort -u)
-          gh release create "$GITHUB_REF_NAME" $pre --repo "${{ vars.RELEASES_REPO || github.repository }}" --title "AgentV Shield $GITHUB_REF_NAME" "${files[@]}"
+          gh release create "$GITHUB_REF_NAME" $pre --repo "$repo" --notes "See CHANGELOG.md." --title "AgentV Shield $GITHUB_REF_NAME" "${files[@]}"
