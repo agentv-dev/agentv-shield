@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -44,13 +45,33 @@ func startDaemon(dir string, c *client.Client) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	_ = cmd.Process.Release()
+	ended := make(chan struct{})
+	go func() { _ = cmd.Wait(); close(ended) }()
 	for end := time.Now().Add(15 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
 		if daemonUp(c) {
 			return nil
 		}
+		select {
+		case <-ended:
+			// Ask again, listening this time: a detached agentvd has no
+			// output, and it will stop for the same reason.
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			b, _ := exec.CommandContext(ctx, p).CombinedOutput()
+			return fmt.Errorf("agentvd could not start: %s", lastLine(string(b)))
+		default:
+		}
 	}
 	return errors.New("agentvd was started but does not answer; run `agentv daemon` to see why")
+}
+
+// lastLine returns the last thing a program said, without log noise.
+func lastLine(s string) string {
+	l := strings.Split(strings.TrimSpace(s), "\n")
+	if t := strings.TrimSpace(l[len(l)-1]); t != "" {
+		return strings.TrimPrefix(t, "agentvd: ")
+	}
+	return "no reason given; see `agentv daemon`"
 }
 
 func cmdStart() error {
