@@ -6,11 +6,11 @@ package claudecode
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/agentv-dev/agentv-shield/event"
+	"github.com/agentv-dev/agentv-shield/internal/safepath"
 )
 
 // HookInput is the subset of the hook stdin/POST body we use. Unknown
@@ -300,11 +300,7 @@ func splitMCP(tool string) (server, name string) {
 func isGitignore(p string) bool { return filepath.Base(p) == ".gitignore" }
 
 func readSmall(p string) string {
-	fi, err := os.Stat(p)
-	if err != nil || fi.Size() > 64<<10 {
-		return ""
-	}
-	b, err := os.ReadFile(p)
+	b, err := safepath.ReadSmall(p, 64<<10)
 	if err != nil {
 		return ""
 	}

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/agentv-dev/agentv-shield/internal/safepath"
 )
 
 type Info struct {
@@ -27,6 +29,9 @@ var (
 )
 
 const ttl = 2 * time.Second
+
+// maxFile bounds .git and HEAD, which are one short line.
+const maxFile = 4 << 10
 
 // Lookup returns repo info for dir.
 func Lookup(dir string) Info {
@@ -50,13 +55,16 @@ func Lookup(dir string) Info {
 }
 
 func lookup(dir string) Info {
+	if !safepath.Local(dir) {
+		return Info{Root: filepath.Clean(dir)}
+	}
 	d := filepath.Clean(dir)
 	for i := 0; i < 64; i++ {
 		g := filepath.Join(d, ".git")
 		if fi, err := os.Stat(g); err == nil {
 			gitDir := g
 			if !fi.IsDir() { // worktree / submodule: "gitdir: <path>"
-				if b, err := os.ReadFile(g); err == nil {
+				if b, err := safepath.ReadSmall(g, maxFile); err == nil {
 					s := strings.TrimSpace(string(b))
 					if p, ok := strings.CutPrefix(s, "gitdir:"); ok {
 						p = strings.TrimSpace(p)
@@ -79,7 +87,7 @@ func lookup(dir string) Info {
 }
 
 func branch(gitDir string) string {
-	b, err := os.ReadFile(filepath.Join(gitDir, "HEAD"))
+	b, err := safepath.ReadSmall(filepath.Join(gitDir, "HEAD"), maxFile)
 	if err != nil {
 		return ""
 	}
