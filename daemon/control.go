@@ -174,29 +174,32 @@ func (c *control) SetSettings(s server.Settings) error {
 	return nil
 }
 
-func (c *control) SetRuleMode(id, mode string) error {
+func (c *control) SetRuleMode(id, mode string) error { return c.SetRuleModes([]string{id}, mode) }
+
+// SetRuleModes changes several rules in one step: all of them or none.
+func (c *control) SetRuleModes(ids []string, mode string) error {
 	if mode != "watch" && mode != "enforce" {
 		return fmt.Errorf("mode must be watch or enforce")
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.org != nil && c.org.Rules[id] != "" {
-		return fmt.Errorf("rule %s is set by your organisation's policy", id)
-	}
-	found := false
+	known := map[string]bool{}
 	for _, r := range c.pl.Engine().Rules() {
-		if r.ID == id {
-			found = true
-		}
-	}
-	if !found {
-		return fmt.Errorf("unknown rule %q", id)
+		known[r.ID] = true
 	}
 	modes := map[string]string{}
 	for k, v := range c.cfg.RuleModes {
 		modes[k] = v
 	}
-	modes[id] = mode
+	for _, id := range ids {
+		if c.org != nil && c.org.Rules[id] != "" {
+			return fmt.Errorf("rule %s is set by your organisation's policy", id)
+		}
+		if !known[id] {
+			return fmt.Errorf("unknown rule %q", id)
+		}
+		modes[id] = mode
+	}
 	eng, err := LoadEngine(c.dir, c.modes(modes))
 	if err != nil {
 		return err

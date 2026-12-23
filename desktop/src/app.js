@@ -119,7 +119,7 @@ let pauseRules = [];
 async function loadProtection() {
   const rules = await api.get("/v1/rules").catch(() => null);
   if (!rules) return;
-  pauseRules = rules.filter((r) => r.can_pause && !r.managed);
+  pauseRules = rules.filter((r) => r.can_pause && !r.managed && r.mode !== "off");
   const on = pauseRules.filter((r) => r.mode === "enforce").length, all = pauseRules.length;
   const box = $("protect");
   box.hidden = all === 0;
@@ -137,12 +137,9 @@ $("pr-btn").addEventListener("click", async () => {
   if (mode === "watch" && !confirm("Stop pausing dangerous actions? They will still be recorded and shown, but agents will no longer wait for you.")) return;
   $("pr-btn").disabled = true;
   let err = null;
-  for (const r of pauseRules) {
-    if (r.mode === mode) continue;
-    try { await api.send("PUT", `/v1/rules/${encodeURIComponent(r.id)}/mode`, { mode }); } catch (e) { err = e; break; }
-  }
+  try { await api.send("PUT", "/v1/pausing", { mode }); } catch (e) { err = e; }
   await loadOverview();
-  if (err) $("pr-text").textContent = "Could not change every rule: " + err;
+  if (err) $("pr-text").textContent = "Could not change this: " + err;
   $("pr-btn").disabled = false;
 });
 

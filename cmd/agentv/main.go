@@ -217,7 +217,7 @@ func cmdStatus(args []string) error {
 		fmt.Println("  ! " + p)
 	}
 	fmt.Printf("  rules: %d (%d set to pause)\n", st.Rules, st.Enforcing)
-	fmt.Printf("  today: %d actions, %d warnings, %d paused, %d sessions\n", st.Today.Total, st.Today.BySev["warn"], st.Today.BySev["pause"], st.Today.Sessions)
+	fmt.Printf("  today: %d actions, %d warnings, %d paused, %d sessions\n", st.Today.Total-st.Today.ByAgent["agentv"], st.Today.BySev["warn"], st.Today.BySev["pause"], st.Today.Sessions)
 	if len(st.Today.ByAgent) > 0 {
 		var parts []string
 		for a, n := range st.Today.ByAgent {

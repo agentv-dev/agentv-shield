@@ -34,6 +34,7 @@ type UIControl interface {
 	Settings() Settings
 	SetSettings(Settings) error
 	SetRuleMode(ruleID, mode string) error
+	SetRuleModes(ruleIDs []string, mode string) error
 }
 
 func (a *AdminHandler) uiRoutes(mux *http.ServeMux) {
@@ -46,6 +47,7 @@ func (a *AdminHandler) uiRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/settings", a.settingsGet)
 	mux.HandleFunc("PUT /v1/settings", a.settingsPut)
 	mux.HandleFunc("PUT /v1/rules/{id}/mode", a.ruleMode)
+	mux.HandleFunc("PUT /v1/pausing", a.pausing)
 }
 
 // stream sends newline-delimited JSON messages: a hello snapshot, then
@@ -225,6 +227,39 @@ func (a *AdminHandler) settingsPut(w http.ResponseWriter, r *http.Request) {
 	}
 	a.changed(what, by)
 	writeJSON(w, a.Control.Settings())
+}
+
+// pausing sets every rule that can pause, and that the user controls, to
+// one mode.
+func (a *AdminHandler) pausing(w http.ResponseWriter, r *http.Request) {
+	if a.Control == nil {
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	var body struct {
+		Mode string `json:"mode"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&body); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	var ids []string
+	for _, x := range a.Rules() {
+		if canPause(x) && x.Mode != "off" && (a.Managed == nil || !a.Managed(x.ID)) {
+			ids = append(ids, x.ID)
+		}
+	}
+	what := fmt.Sprintf("all %d dangerous rules: mode %s", len(ids), clip(body.Mode))
+	by, ok := a.mayChange(w, r, what)
+	if !ok {
+		return
+	}
+	if err := a.Control.SetRuleModes(ids, body.Mode); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	a.changed(what, by)
+	writeJSON(w, map[string]int{"rules": len(ids)})
 }
 
 func (a *AdminHandler) ruleMode(w http.ResponseWriter, r *http.Request) {
