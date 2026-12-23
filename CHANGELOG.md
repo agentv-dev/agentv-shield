@@ -4,9 +4,19 @@ All notable changes to this project are recorded here. Format follows Keep a Cha
 
 ## [Unreleased]
 
+## [0.9.0-beta.2] - 2026-12-23
+Security fix, and working install and update commands. Please upgrade from beta.1 with the install command in the README: beta.1 cannot update itself.
+
 ### Security
 - **An AI agent can no longer switch off its own guard.** A process started by an agent could run `agentv rules mode <rule> watch`, make pauses time out to "allow", or stop the daemon through the local API. These requests are now refused when the caller is an agent or was started by one (Windows and Linux). Use the tray app or your own terminal. `agentv update` and `agentv uninstall` started by an agent cannot stop the running daemon either.
 - Every change to settings, rule modes and the allowlist is recorded in the event log, and so is every refused attempt.
+
+### Fixed
+- The install commands in the README, quick start and website returned "404 Not Found", because GitHub's "latest" link skips pre-releases.
+- `agentv update` had no update address in release builds. It now follows the newest release.
+- `beta.10` was ordered before `beta.2` when looking for updates.
+- Installing a newer beta from the Windows MSI replaces the old one instead of installing beside it.
+- The quick start no longer lists winget, Homebrew and npm, which are not published yet.
 
 ## [0.9.0-beta.1] - 2026-12-21
 First public pre-release. Windows is the tested platform; macOS and Linux builds are included but have not yet run on real machines. Binaries are signed with the AgentV Shield release key (see SECURITY.md) but not yet code-signed for Windows/macOS, so first runs show an "unknown publisher" warning.

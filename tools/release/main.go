@@ -74,7 +74,8 @@ func build(args []string) error {
 	only := fs.String("only", "", "build one target, e.g. windows/amd64")
 	notes := fs.String("notes", "", "release notes (one line)")
 	baseURL := fs.String("base-url", "", "where the files will be published (for installers and package manifests)")
-	homepage := fs.String("homepage", "https://agentv.invalid", "project home page")
+	updateURL := fs.String("update-url", "", "fixed address where the newest release is found (built into agentv for `agentv update`)")
+	homepage := fs.String("homepage", "https://agentv-dev.github.io", "project home page")
 	_ = fs.Parse(args)
 	if *version == "" || strings.HasPrefix(*version, "v") {
 		return errors.New("-version is required, without a leading v")
@@ -101,7 +102,7 @@ func build(args []string) error {
 	}
 	defer os.RemoveAll(work)
 
-	ldflags := fmt.Sprintf("-s -w -X github.com/agentv-dev/agentv-shield/daemon.Version=%s -X github.com/agentv-dev/agentv-shield/internal/release.PublicKey=%s -X github.com/agentv-dev/agentv-shield/internal/release.Channel=%s", *version, pubB64, *channel)
+	ldflags := fmt.Sprintf("-s -w -X github.com/agentv-dev/agentv-shield/daemon.Version=%s -X github.com/agentv-dev/agentv-shield/internal/release.PublicKey=%s -X github.com/agentv-dev/agentv-shield/internal/release.Channel=%s -X github.com/agentv-dev/agentv-shield/internal/release.BaseURL=%s", *version, pubB64, *channel, strings.TrimRight(*updateURL, "/"))
 	m := release.Manifest{Schema: 1, Channel: *channel, Version: *version, Released: time.Now().UTC().Truncate(time.Second), Notes: *notes, Files: map[string]release.File{}}
 	var sums []string
 	for _, t := range targets {

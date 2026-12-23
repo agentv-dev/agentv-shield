@@ -6,14 +6,13 @@ Five minutes from install to your first flag. Nothing is blocked: AgentV Shield 
 
 | System | Command |
 |---|---|
-| Windows | `irm https://agentv.invalid/install.ps1 \| iex` or `winget install AgentVShield.AgentVShield` |
-| macOS / Linux | `curl -fsSL https://agentv.invalid/install.sh \| sh` or `brew install agentv` |
-| Debian / Ubuntu, Fedora | the `.deb` / `.rpm` from the release page |
-| Any system with Node | `npm i -g agentv-shield` |
+| Windows | `irm https://github.com/agentv-dev/agentv-shield/releases/latest/download/install.ps1 \| iex` |
+| macOS / Linux | `curl -fsSL https://github.com/agentv-dev/agentv-shield/releases/latest/download/install.sh \| sh` |
+| Debian / Ubuntu, Fedora | the `.deb` / `.rpm` from the [release page](https://github.com/agentv-dev/agentv-shield/releases) |
 
 The installers need no administrator rights. They check every download against the release's signed checksums, put `agentvd` (the background service) and `agentv` (the command line) in your user folder, and start `agentvd` at login.
 
-> Placeholder domain: `agentv.invalid` stands for wherever your releases are published.
+> winget, Homebrew and npm packages are not published yet.
 
 ## 2. Check it is running
 
