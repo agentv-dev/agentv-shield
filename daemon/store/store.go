@@ -18,6 +18,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -26,7 +28,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/agentv-dev/agentv-shield/event"
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
 )
 
 const schema = `
@@ -70,6 +72,7 @@ type sealedPart struct {
 const MaxDetailString = 2048
 
 type Store struct {
+	path      string
 	db        *sql.DB
 	aead      cipher.AEAD
 	ch        chan *event.Event
@@ -84,6 +87,47 @@ type Store struct {
 	mu     sync.RWMutex
 	closed bool
 	failed atomic.Int64
+}
+
+// corrupt reports whether err says the database file itself is damaged.
+func corrupt(err error) bool {
+	var se *sqlite.Error
+	if !errors.As(err, &se) {
+		return false
+	}
+	c := se.Code() & 0xff
+	return c == 11 || c == 26 // SQLITE_CORRUPT, SQLITE_NOTADB
+}
+
+// suspect marks a database that reported damage while in use.
+func suspect(path string) string { return path + ".suspect" }
+
+// OpenOrRecover opens the database, or sets a damaged one aside and starts a
+// new one: losing sight of agents would be worse than losing their history.
+func OpenOrRecover(path string, key []byte) (s *Store, note string, err error) {
+	s, err = Open(path, key)
+	if _, serr := os.Stat(suspect(path)); serr == nil && err == nil {
+		var res string
+		if qerr := s.db.QueryRow(`PRAGMA quick_check(1)`).Scan(&res); qerr == nil && res == "ok" {
+			_ = os.Remove(suspect(path))
+			return s, "", nil
+		}
+		s.Close()
+	} else if err == nil || !corrupt(err) {
+		return s, "", err
+	}
+	kept := path + ".damaged-" + time.Now().Format("20060102-150405")
+	if err := os.Rename(path, kept); err != nil {
+		return nil, "", err
+	}
+	for _, x := range []string{"-wal", "-shm"} {
+		if err := os.Rename(path+x, kept+x); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, "", err
+		}
+	}
+	_ = os.Remove(suspect(path))
+	s, err = Open(path, key)
+	return s, "The activity history was damaged, so a new one was started. The damaged file was kept as " + filepath.Base(kept) + ".", err
 }
 
 // Open opens (or creates) the database at path. key must be 32 bytes.
@@ -115,7 +159,7 @@ func Open(path string, key []byte) (*Store, error) {
 		return nil, fmt.Errorf("store: schema: %w", err)
 	}
 	hk := sha256.Sum256(append([]byte("agentv-seen-hosts-v1"), key...))
-	s := &Store{db: db, aead: aead, ch: make(chan *event.Event, 8192), lastHash: make([]byte, 32), hostKey: hk[:]}
+	s := &Store{path: path, db: db, aead: aead, ch: make(chan *event.Event, 8192), lastHash: make([]byte, 32), hostKey: hk[:]}
 	var h []byte
 	err = db.QueryRow(`SELECT hash FROM events ORDER BY seq DESC LIMIT 1`).Scan(&h)
 	if err == nil {
@@ -210,6 +254,9 @@ func (s *Store) writer() {
 		}
 		if err != nil {
 			s.failed.Add(int64(len(batch)))
+			if corrupt(err) {
+				_ = os.WriteFile(suspect(s.path), nil, 0o600) // checked at the next start
+			}
 			slog.Error("store: write batch failed; events lost", "err", err, "events", len(batch))
 		}
 		batch = batch[:0]
@@ -433,9 +480,10 @@ func (s *Store) List(f Filter) ([]event.Event, error) {
 	if len(where) > 0 {
 		q += " WHERE " + strings.Join(where, " AND ")
 	}
-	if f.Limit <= 0 || f.Limit > 10000 {
+	if f.Limit <= 0 {
 		f.Limit = 100
 	}
+	f.Limit = min(f.Limit, 10000)
 	q += " ORDER BY seq DESC LIMIT ?"
 	args = append(args, f.Limit)
 	out, _, err := s.query(q, args...)
@@ -673,6 +721,33 @@ func (s *Store) Prune(before time.Time) (int64, error) {
 		_, _ = s.db.Exec(`PRAGMA incremental_vacuum`)
 	}
 	return n, nil
+}
+
+// Clear deletes every stored event at the user's request and leaves no copy
+// in the database's free pages or write-ahead log.
+func (s *Store) Clear() (int64, error) {
+	n, err := s.Prune(time.Now().Add(24 * time.Hour))
+	if err != nil {
+		return n, err
+	}
+	for _, q := range []string{`VACUUM`, `PRAGMA wal_checkpoint(TRUNCATE)`} {
+		if _, err := s.db.Exec(q); err != nil {
+			return n, err
+		}
+	}
+	return n, s.RemoveDamaged(time.Now().Add(time.Hour))
+}
+
+// RemoveDamaged deletes set-aside database files last written before t: they
+// hold history too, so retention and deletion apply to them.
+func (s *Store) RemoveDamaged(before time.Time) error {
+	files, err := filepath.Glob(s.path + ".damaged-*")
+	for _, f := range files {
+		if st, serr := os.Stat(f); serr == nil && st.ModTime().Before(before) {
+			err = errors.Join(err, os.Remove(f))
+		}
+	}
+	return err
 }
 
 func (s *Store) lastHashSnapshot() []byte {

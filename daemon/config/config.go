@@ -3,6 +3,7 @@
 package config
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
@@ -13,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/zalando/go-keyring"
 	"go.yaml.in/yaml/v3"
@@ -166,11 +168,67 @@ func Save(dir string, c *Config) error {
 	if err != nil {
 		return err
 	}
-	tmp := path(dir) + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+	return writeSynced(path(dir), b)
+}
+
+// writeSynced replaces p in one step. The data reaches the disk before the
+// rename, so a power cut leaves the old or the new file, never an empty one.
+func writeSynced(p string, b []byte) error {
+	tmp := p + ".tmp"
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, path(dir))
+	_, err = f.Write(b)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(tmp, p)
+}
+
+const goodSuffix = ".last-good"
+
+// LoadOrRecover is LoadOrCreate for agentvd: it keeps a copy of the last
+// settings that worked, and goes back to them when config.yaml is damaged,
+// rather than leaving the user unprotected. note says what happened.
+func LoadOrRecover(dir string) (c *Config, note string, err error) {
+	c, err = LoadOrCreate(dir)
+	if err == nil && len(c.HookToken) >= 32 {
+		if b, rerr := os.ReadFile(path(dir)); rerr == nil {
+			if old, _ := os.ReadFile(path(dir) + goodSuffix); !bytes.Equal(old, b) {
+				_ = writeSynced(path(dir)+goodSuffix, b)
+			}
+		}
+		return c, "", nil
+	}
+	if err != nil {
+		// Unreadable is not damaged: a permission problem needs the user.
+		if _, rerr := os.ReadFile(path(dir)); rerr != nil {
+			return nil, "", err
+		}
+	}
+	kept := path(dir) + ".damaged-" + time.Now().Format("20060102-150405")
+	if rerr := os.Rename(path(dir), kept); rerr != nil {
+		return nil, "", errors.Join(err, rerr)
+	}
+	if b, rerr := os.ReadFile(path(dir) + goodSuffix); rerr == nil {
+		var g Config
+		if yaml.Unmarshal(b, &g) == nil && len(g.HookToken) >= 32 {
+			if werr := writeSynced(path(dir), b); werr != nil {
+				return nil, "", werr
+			}
+			c, err = LoadOrCreate(dir)
+			return c, "The settings file was damaged. The last working settings were restored; the damaged file was kept as " + filepath.Base(kept) + ".", err
+		}
+	}
+	c, err = LoadOrCreate(dir)
+	return c, "The settings file was damaged and has been reset. Connect your agents again (agentv setup claude-code). The damaged file was kept as " + filepath.Base(kept) + ".", err
 }
 
 func randHex(n int) string {
