@@ -10,6 +10,15 @@ AgentV Shield is local-first: what it records stays on your computer unless you,
 
 Secrets are replaced by a fingerprint (`«redacted:github-token:9f2c…»`) **before** an event is stored. Event details are encrypted with AES-GCM using a key held in your operating system's keystore (Windows Credential Manager, macOS Keychain, Secret Service), and rows are hash-chained so tampering is detected. Events are deleted after 90 days (`retention_days`).
 
+If the history file is ever damaged, it is set aside as `events.db.damaged-…` and a new one is started. The same 90 days apply to the set-aside file.
+
+## Seeing, saving and deleting your data
+
+* **See it:** everything recorded is in the window's Activity page.
+* **Save it:** `agentv export FILE` writes all of it to a file, one action per line.
+* **Delete it:** Settings → Delete all activity removes every recorded action, including set-aside files. Other copies, such as your backups, exported files or a team dashboard, are not affected.
+* **Remove everything:** `agentv uninstall --purge` also deletes settings and keys.
+
 ## What leaves your computer
 
 | When | What | To |
