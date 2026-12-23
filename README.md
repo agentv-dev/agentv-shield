@@ -15,6 +15,8 @@ Get warned when they touch your secrets. Stop the truly dangerous before it runs
 
 <img src="docs/media/demo.gif" alt="AgentV Shield flags a .env read, pauses a curl | sh command from Claude Code, and the user stops it" width="860">
 
+**[▶️ Watch the 2-minute video](https://www.youtube.com/shorts/MeS1QgtWT9M)**
+
 </div>
 
 ---
