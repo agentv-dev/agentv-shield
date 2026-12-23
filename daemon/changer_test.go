@@ -109,7 +109,8 @@ func TestAgentCannotWeakenRules(t *testing.T) {
 			out, _ = os.ReadFile(log)
 		}
 		if !strings.HasPrefix(string(out), "403") || mode() != "enforce" {
-			t.Errorf("detached request: %s (mode %s)", out, mode())
+			ps, _ := exec.Command("ps", "-eo", "pid,ppid,tty,comm", "--forest").Output()
+			t.Errorf("detached request: %s (mode %s)\n%s", out, mode(), ps)
 		}
 		t.Logf("detached: %s", out)
 	}
