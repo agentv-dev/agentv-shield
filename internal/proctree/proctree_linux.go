@@ -47,7 +47,7 @@ func (osState) list() ([]Proc, error) {
 }
 
 func (osState) details(t *tracked) {
-	base := "/proc/" + strconv.Itoa(int(t.PID))
+	base := "/proc/" + strconv.FormatUint(uint64(t.PID), 10)
 	if exe, err := os.Readlink(base + "/exe"); err == nil {
 		t.Exe = exe
 		t.Name = filepath.Base(exe)
@@ -69,6 +69,6 @@ func (osState) exited(t *tracked, present bool) (int, bool, bool) { return 0, fa
 func (osState) release(*tracked) {}
 
 func cwd(pid uint32) string {
-	s, _ := os.Readlink("/proc/" + strconv.Itoa(int(pid)) + "/cwd")
+	s, _ := os.Readlink("/proc/" + strconv.FormatUint(uint64(pid), 10) + "/cwd")
 	return s
 }

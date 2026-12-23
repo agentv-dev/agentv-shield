@@ -4,6 +4,8 @@ package proctree
 
 import (
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -15,19 +17,44 @@ type osHandle = windows.Handle
 
 const stillActive = 259
 
+// tableSize remembers how large the process table was.
+var tableSize atomic.Uint32
+
+// tables are reused: half a megabyte several times a second is a lot to
+// allocate. Nothing in a returned Proc points into one.
+var tables = sync.Pool{New: func() any { return new([]uint64) }}
+
+// list reads the process table directly; a Toolhelp snapshot reads the same
+// data and copies it once more through a file mapping.
 func (osState) list() ([]Proc, error) {
-	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
-	if err != nil {
-		return nil, err
+	size := max(tableSize.Load(), 256<<10)
+	bp := tables.Get().(*[]uint64)
+	defer tables.Put(bp)
+	for try := 0; ; try++ {
+		if uint32(len(*bp)) < size/8 {
+			*bp = make([]uint64, size/8) // uint64: aligned for the structs inside
+		}
+		buf := *bp
+		var need uint32
+		err := windows.NtQuerySystemInformation(windows.SystemProcessInformation, unsafe.Pointer(&buf[0]), size, &need)
+		if err == windows.STATUS_INFO_LENGTH_MISMATCH && try < 8 {
+			size = (max(need, size) + 64<<10) &^ 7
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		tableSize.Store(size)
+		out := make([]Proc, 0, 512)
+		for off := uintptr(0); ; {
+			p := (*windows.SYSTEM_PROCESS_INFORMATION)(unsafe.Add(unsafe.Pointer(&buf[0]), off))
+			out = append(out, Proc{PID: uint32(p.UniqueProcessID), PPID: uint32(p.InheritedFromUniqueProcessID), Name: p.ImageName.String()})
+			if p.NextEntryOffset == 0 {
+				return out, nil
+			}
+			off += uintptr(p.NextEntryOffset)
+		}
 	}
-	defer windows.CloseHandle(snap)
-	var e windows.ProcessEntry32
-	e.Size = uint32(unsafe.Sizeof(e))
-	var out []Proc
-	for err = windows.Process32First(snap, &e); err == nil; err = windows.Process32Next(snap, &e) {
-		out = append(out, Proc{PID: e.ProcessID, PPID: e.ParentProcessID, Name: windows.UTF16ToString(e.ExeFile[:])})
-	}
-	return out, nil
 }
 
 // details opens the process (the open handle also stops its PID from being

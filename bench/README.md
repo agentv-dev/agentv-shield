@@ -38,5 +38,10 @@ M4, same machine (36 rules, supply checks, injection scanning):
 - Daemon memory after the live runs: 33.8 MB working set, 60.9 MB private.
 - Daemon: working set 23 MB idle / 34 MB after a session; committed private 53–60 MB.
 
+Process watch, same machine, 2026-12-23, one Claude Code session followed, 20 s windows:
+
+- Before: 9.3 s CPU (47% of one core). Each followed agent read the whole process table every 50 ms, at 8 ms a read (`BenchmarkList`).
+- After: **1.0 s CPU (5%)**, 31 MB working set. A read costs 2.1 ms and is skipped unless a process in the tree used at least 600,000 CPU cycles since the last check; starting a process costs at least 3.5 million. 30 of 30 short commands (under 200 ms each) were still caught.
+
 Note: Go's monotonic clock on Windows ticks at the system timer resolution,
 so latencies are measured with QueryPerformanceCounter (`internal/hrtime`).

@@ -257,7 +257,7 @@ func (w *Watcher) follow(parent context.Context, agent string, root proctree.Pro
 			select {
 			case <-ctx.Done():
 			case <-t.C:
-				if alive(root.PID) {
+				if proctree.Alive(root.PID) {
 					continue
 				}
 			}
@@ -271,19 +271,6 @@ func (w *Watcher) follow(parent context.Context, agent string, root proctree.Pro
 			return
 		}
 	}()
-}
-
-func alive(pid uint32) bool {
-	ps, err := proctree.List()
-	if err != nil {
-		return true
-	}
-	for _, p := range ps {
-		if p.PID == pid {
-			return true
-		}
-	}
-	return false
 }
 
 func itoa(n uint32) string {
