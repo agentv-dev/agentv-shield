@@ -22,7 +22,8 @@ var (
 )
 
 // detached reports whether procs, a process followed by its ancestors, is a
-// background job: a shell, script or agentv itself directly below the system.
+// background job: the caller itself, or a shell or script, directly below the
+// system.
 // Terminals, SSH and tmux sit in between when a person is typing.
 func detached(procs []proctree.Proc) bool {
 	for i, p := range procs {
@@ -35,7 +36,7 @@ func detached(procs []proctree.Proc) bool {
 		}
 		below := procs[i-1]
 		b := base(below.Name)
-		if shellNames[b] {
+		if i == 1 || shellNames[b] {
 			return true
 		}
 		// Some terminals are Python programs: those give the caller a terminal.

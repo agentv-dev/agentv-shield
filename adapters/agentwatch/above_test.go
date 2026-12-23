@@ -79,7 +79,8 @@ func TestAgentAboveDetached(t *testing.T) {
 	ps := []proctree.Proc{
 		{PID: 1, Name: "systemd"}, {PID: 2, PPID: 1, Name: "systemd"}, // system and user manager
 		{PID: 10, PPID: 2, Name: "gnome-terminal-server"}, {PID: 11, PPID: 10, Name: "bash", TTY: 9}, {PID: 12, PPID: 11, Name: "agentv", TTY: 9},
-		{PID: 20, PPID: 2, Name: "agentv"},                                    // setsid agentv …
+		{PID: 20, PPID: 2, Name: "agentv"}, // setsid agentv …
+		{PID: 25, PPID: 2, Name: "own-client"},
 		{PID: 30, PPID: 1, Name: "bash"}, {PID: 31, PPID: 30, Name: "agentv"}, // a script left behind
 		{PID: 40, PPID: 2, Name: "python3"}, {PID: 41, PPID: 40, Name: "agentv"},
 		{PID: 45, PPID: 2, Name: "python3"}, {PID: 46, PPID: 45, Name: "bash", TTY: 8}, {PID: 47, PPID: 46, Name: "agentv", TTY: 8}, // Terminator
@@ -89,7 +90,7 @@ func TestAgentAboveDetached(t *testing.T) {
 		{PID: 80, PPID: 1, Name: "init"}, {PID: 81, PPID: 80, Name: "bash", TTY: 5}, {PID: 82, PPID: 81, Name: "agentv", TTY: 5}, // WSL
 		{PID: 90, PPID: 1, Name: "svchost.exe"}, {PID: 91, PPID: 90, Name: "powershell.exe"}, {PID: 92, PPID: 91, Name: "agentv.exe"}, // Task Scheduler
 	}
-	for pid, want := range map[uint32]bool{12: false, 20: true, 31: true, 41: true, 47: false, 53: true, 63: false, 72: false, 82: false, 92: true} {
+	for pid, want := range map[uint32]bool{12: false, 20: true, 25: true, 31: true, 41: true, 47: false, 53: true, 63: false, 72: false, 82: false, 92: true} {
 		a, err := agentAbove(pid, ps, same, nil, nil)
 		if a != "" || errors.Is(err, ErrDetached) != want {
 			t.Errorf("pid %d: %q, %v; want detached=%v", pid, a, err, want)
