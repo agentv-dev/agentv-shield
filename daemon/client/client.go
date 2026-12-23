@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -54,6 +55,21 @@ func (c *Client) Get(path string, q url.Values, v any) error {
 	return json.NewDecoder(resp.Body).Decode(v)
 }
 
+// StatusError is an error reply from agentvd.
+type StatusError struct {
+	Code int
+	Text string
+}
+
+func (e *StatusError) Error() string { return "agentvd: " + e.Text }
+
+// Refused reports whether agentvd answered and refused the request, as
+// opposed to not running.
+func Refused(err error) bool {
+	var se *StatusError
+	return errors.As(err, &se) && se.Code == http.StatusForbidden
+}
+
 // Send performs a non-GET request with a JSON body and decodes the reply.
 func (c *Client) Send(method, path string, body, v any) error {
 	b, err := json.Marshal(body)
@@ -71,7 +87,7 @@ func (c *Client) Send(method, path string, body, v any) error {
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {
 		m, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return fmt.Errorf("agentvd: %s: %s", resp.Status, bytes.TrimSpace(m))
+		return &StatusError{Code: resp.StatusCode, Text: fmt.Sprintf("%s: %s", resp.Status, bytes.TrimSpace(m))}
 	}
 	if v == nil {
 		return nil
@@ -115,7 +131,7 @@ func (c *Client) Stream(ctx context.Context, fn func(line []byte)) error {
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
 		m, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return fmt.Errorf("agentvd: %s: %s", resp.Status, bytes.TrimSpace(m))
+		return &StatusError{Code: resp.StatusCode, Text: fmt.Sprintf("%s: %s", resp.Status, bytes.TrimSpace(m))}
 	}
 	sc := bufio.NewScanner(resp.Body)
 	sc.Buffer(make([]byte, 64<<10), 4<<20)

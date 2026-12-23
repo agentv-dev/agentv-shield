@@ -1,0 +1,109 @@
+package daemon
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/agentv-dev/agentv-shield/adapters/agentwatch"
+	"github.com/agentv-dev/agentv-shield/daemon/server"
+)
+
+// TestMain doubles as the client process of TestAgentCannotWeakenRules.
+func TestMain(m *testing.M) {
+	if ep := os.Getenv("AGENTV_TEST_WEAKEN"); ep != "" {
+		tr := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return server.DialAdmin(ctx, ep) }}
+		req, _ := http.NewRequest("PUT", "http://agentvd/v1/rules/rce.download_and_execute/mode", strings.NewReader(`{"mode":"watch"}`))
+		req.Header.Set("X-AgentVShield-Admin", "adm")
+		resp, err := (&http.Client{Transport: tr, Timeout: 10 * time.Second}).Do(req)
+		if err != nil {
+			os.Stdout.WriteString("ERR " + err.Error())
+			os.Exit(0)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		os.Stdout.WriteString(resp.Status + " " + string(b))
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+// A process started by an agent holds the right token and still cannot take
+// a rule out of Enforce mode, over the real pipe/socket.
+func TestAgentCannotWeakenRules(t *testing.T) {
+	if runtime.GOOS != "windows" && runtime.GOOS != "linux" {
+		t.Skip("the caller cannot be identified on this system")
+	}
+	c := newControl(t)
+	const rule = "rce.download_and_execute"
+	if err := c.SetRuleMode(rule, "enforce"); err != nil {
+		t.Fatal(err)
+	}
+	ep := `\\.\pipe\agentv-test-` + filepath.Base(c.dir) + "-" + time.Now().Format("150405.000000")
+	if runtime.GOOS != "windows" {
+		ep = filepath.Join(c.dir, "a.sock")
+	}
+	ln, err := server.ListenAdmin(ep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &server.AdminHandler{Token: "adm", Control: c, CheckChanger: noAgentChanger(trayOnlyDecider())}
+	srv := &http.Server{Handler: a.Routes(), ConnContext: server.ConnContext}
+	go srv.Serve(ln)
+	defer srv.Close()
+
+	me, _ := os.Executable()
+	run := func(cmd *exec.Cmd) string {
+		cmd.Env = append(os.Environ(), "AGENTV_TEST_WEAKEN="+ep)
+		var out bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &out, &out
+		if err := cmd.Run(); err != nil {
+			t.Fatalf("%v: %s", err, out.String())
+		}
+		return out.String()
+	}
+	mode := func() string { return c.Settings().RuleModes[rule] }
+
+	// A shell named like an agent starts the client.
+	shell, name, args := "/bin/sh", "codex", []string{"-c", `"$0"; true`, me}
+	if runtime.GOOS == "windows" {
+		shell, name, args = filepath.Join(os.Getenv("SystemRoot"), "System32", "cmd.exe"), "codex.exe", []string{"/c", me}
+	}
+	b, err := os.ReadFile(shell)
+	if err != nil {
+		t.Skip(err)
+	}
+	fake := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(fake, b, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out := run(exec.Command(fake, args...)); !strings.HasPrefix(out, "403") {
+		t.Errorf("agent's request: %s", out)
+	}
+	if mode() != "enforce" {
+		t.Fatal("an agent took the rule out of Enforce mode")
+	}
+
+	// The same request from the user's own shell works — unless this test
+	// itself runs under an agent, where it must be refused too.
+	above, err := agentwatch.AgentAbove(uint32(os.Getpid()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := run(exec.Command(me))
+	if above == "" && (!strings.HasPrefix(out, "200") || mode() != "watch") {
+		t.Errorf("user's request: %s (mode %s)", out, mode())
+	}
+	if above != "" && !strings.HasPrefix(out, "403") {
+		t.Errorf("under %s: %s", above, out)
+	}
+	t.Logf("test runs under agent %q; direct request: %s", above, out)
+}

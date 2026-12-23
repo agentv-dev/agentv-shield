@@ -3,9 +3,11 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/agentv-dev/agentv-shield/daemon/broker"
@@ -167,6 +169,11 @@ func (a *AdminHandler) allowRemove(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
+	what := "allowlist: remove entry " + clip(r.PathValue("id"))
+	by, ok := a.mayChange(w, r, what)
+	if !ok {
+		return
+	}
 	found, err := a.Broker.Allow.Remove(r.PathValue("id"))
 	switch {
 	case err != nil:
@@ -176,7 +183,16 @@ func (a *AdminHandler) allowRemove(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
+	a.changed(what, by)
 	writeJSON(w, map[string]string{"status": "ok"})
+}
+
+// clip bounds caller-supplied text that goes into an event.
+func clip(s string) string {
+	if len(s) > 80 {
+		return strings.ToValidUTF8(s[:80], "") + "..."
+	}
+	return s
 }
 
 func (a *AdminHandler) settingsGet(w http.ResponseWriter, r *http.Request) {
@@ -197,10 +213,17 @@ func (a *AdminHandler) settingsPut(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
+	what := fmt.Sprintf("settings: pause timeout %ds then %s, %d trusted domains, %d gateway bypasses, keep events %d days",
+		s.PauseTimeoutSec, clip(s.PauseTimeoutAction), len(s.TrustedDomains), len(s.GatewayBypass), s.RetentionDays)
+	by, ok := a.mayChange(w, r, what)
+	if !ok {
+		return
+	}
 	if err := a.Control.SetSettings(s); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	a.changed(what, by)
 	writeJSON(w, a.Control.Settings())
 }
 
@@ -216,9 +239,15 @@ func (a *AdminHandler) ruleMode(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
+	what := "rule " + clip(r.PathValue("id")) + ": mode " + clip(body.Mode)
+	by, ok := a.mayChange(w, r, what)
+	if !ok {
+		return
+	}
 	if err := a.Control.SetRuleMode(r.PathValue("id"), body.Mode); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	a.changed(what, by)
 	writeJSON(w, map[string]string{"status": "ok"})
 }
