@@ -126,6 +126,7 @@ Put it in the `rules` folder inside AgentV Shield's data folder and run `agentv 
 AgentV Shield is built and maintained by an independent developer, and it stays free. If it's useful to you:
 
 - ⭐ **Star this repository**: it's how other developers find it.
+- 🔗 **Follow AgentV on LinkedIn**: [linkedin.com/company/145622751](https://www.linkedin.com/company/145622751), for releases and what we learn about agent security.
 - ☕ **Buy me a coffee**: [buymeacoffee.com/agentvb](https://buymeacoffee.com/agentvb), a one-off tip that keeps the project going.
 - 💜 **Sponsor**: use the *Sponsor* button at the top of this page. Sponsorship pays for maintenance, new agent integrations, testing on more platforms and code-signing certificates.
 - 🏢 **Companies**: paid priority support, rollout help, custom detection rules and AI-agent security reviews are available. See [support and services](docs/site/support.md).
