@@ -143,3 +143,4 @@ input[type=number] { width: 80px; }
 .keys { margin: 2px 0 0; }
 .error { color: var(--pause); min-height: 1em; margin: 0; }
 @media (max-width: 900px) { .tiles { grid-template-columns: repeat(3, 1fr); } .cols, .split { grid-template-columns: 1fr; } }
+.welcome { margin-bottom: 12px; border-color: var(--accent); }

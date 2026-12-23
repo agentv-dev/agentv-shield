@@ -8,7 +8,7 @@ platform: linux
 version: {{.Version}}
 section: utils
 priority: optional
-maintainer: AgentV Shield <security@agentv.invalid>
+maintainer: AgentV Shield <371819123+agentvb@users.noreply.github.com>
 description: |
   Watches what AI coding agents do on your machine: logs normal activity,
   warns on unusual actions and can pause dangerous ones.
@@ -24,3 +24,20 @@ contents:
   - src: deploy/packaging/agentv.service
     dst: /usr/lib/systemd/user/agentv.service
     file_info: {mode: 0644}
+{{- if .Tray}}
+  - src: {{.Dir}}/agentv-tray
+    dst: /usr/bin/agentv-tray
+    file_info: {mode: 0755}
+  - src: deploy/packaging/agentv-tray.desktop
+    dst: /usr/share/applications/agentv-tray.desktop
+    file_info: {mode: 0644}
+  - src: deploy/packaging/agentv-tray-autostart.desktop
+    dst: /etc/xdg/autostart/agentv-tray.desktop
+    type: config
+    file_info: {mode: 0644}
+overrides:
+  deb:
+    recommends: [libwebkit2gtk-4.1-0, libayatana-appindicator3-1]
+  rpm:
+    recommends: [webkit2gtk4.1, libayatana-appindicator-gtk3]
+{{- end}}

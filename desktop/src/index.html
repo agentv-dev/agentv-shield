@@ -20,8 +20,8 @@
 
     <main>
       <div class="banner" id="offline" role="alert" hidden>
-        <strong>The AgentV Shield daemon isn't running.</strong>
-        Nothing is being recorded right now. Start it with <code>agentv daemon</code>, or run <code>agentv doctor</code> to see what's wrong.
+        <strong>AgentV Shield isn't running.</strong>
+        Nothing is being recorded right now. In a terminal, start it with <code>agentv start</code>, or run <code>agentv doctor</code> to see what's wrong.
         <span class="muted" id="offline-retry">Retrying automatically…</span>
       </div>
       <!-- Overview -->
@@ -30,6 +30,15 @@
           <h1 id="h-overview">Today</h1>
           <span id="state-badge" class="badge">—</span>
         </header>
+        <div class="panel welcome" id="welcome" hidden>
+          <h2>Connect your first agent</h2>
+          <p>AgentV Shield is running, but has not seen an agent yet. In a terminal, run one of these, then start a new agent session:</p>
+          <table class="kv">
+            <tr><th>Claude Code</th><td><code>agentv setup claude-code</code></td></tr>
+            <tr><th>Any other agent</th><td><code>agentv run -- &lt;your agent&gt;</code></td></tr>
+            <tr><th>Not sure?</th><td><code>agentv setup</code> lists the agents on this computer and changes nothing</td></tr>
+          </table>
+        </div>
         <div class="tiles">
           <div class="tile"><div class="label">Events</div><div class="value" id="t-events">—</div></div>
           <div class="tile warn"><div class="label">Warnings</div><div class="value" id="t-warn">—</div></div>
@@ -47,7 +56,7 @@
             <h2>Spend by model</h2>
             <table class="kv" id="spend"></table>
             <p class="empty" id="spend-empty" hidden>No LLM calls seen today. Route an agent through the gateway with <code>agentv setup</code>.</p>
-            <h2>Daemon</h2>
+            <h2>Background service</h2>
             <table class="kv" id="daemon"></table>
           </div>
         </div>

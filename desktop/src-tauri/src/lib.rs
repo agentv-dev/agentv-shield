@@ -315,12 +315,24 @@ pub fn run() {
         // A second launch (autostart plus a manual start, or `--show`)
         // focuses this instance instead of adding another tray icon.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            open_view(app, view_arg(&argv));
+            // `agentv update` replaces the program, then restarts it.
+            if argv.iter().any(|a| a == "--quit") {
+                app.exit(0);
+                return;
+            }
+            // Started again by login or an installer: nothing to show.
+            if argv.iter().any(|a| a == "--show") || argv.len() < 2 {
+                open_view(app, view_arg(&argv));
+            }
         }))
         .plugin(tauri_plugin_notification::init())
         .manage(Shared::default())
         .invoke_handler(tauri::generate_handler![api_get, api_send, ca_action, connection, start_view])
         .setup(|app| {
+            if std::env::args().any(|a| a == "--quit") {
+                app.handle().exit(0); // none was running
+                return Ok(());
+            }
             let open = MenuItem::with_id(app, "open", "Open AgentV Shield", true, None::<&str>)?;
             let activity = MenuItem::with_id(app, "view:activity", "Activity", true, None::<&str>)?;
             let sessions = MenuItem::with_id(app, "view:sessions", "Sessions", true, None::<&str>)?;

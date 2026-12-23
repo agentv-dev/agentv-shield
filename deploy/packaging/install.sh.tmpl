@@ -1,7 +1,7 @@
 #!/bin/sh
 # AgentV Shield installer for macOS and Linux (version {{.Version}}).
 #   curl -fsSL {{.BaseURL}}/install.sh | sh
-# Installs agentvd and agentv into ~/.local/bin (or $AGENTV_BIN),
+# Installs agentvd, agentv and (Linux x86-64) the tray app into ~/.local/bin (or $AGENTV_BIN),
 # without root. Checks the download against SHA256SUMS, and SHA256SUMS
 # against the AgentV Shield release key when OpenSSL 3 is available.
 set -eu
@@ -59,12 +59,20 @@ mkdir -p "$BIN"
 tar -xzf "$tmp/$name" -C "$tmp" agentvd agentv
 cp "$tmp/agentvd" "$tmp/agentv" "$BIN/"
 chmod 0755 "$BIN/agentvd" "$BIN/agentv"
+if tar -xzf "$tmp/$name" -C "$tmp" agentv-tray 2>/dev/null; then
+  if ldd "$tmp/agentv-tray" 2>/dev/null | grep -q "not found"; then
+    say "note: the tray app needs WebKitGTK 4.1 (Debian/Ubuntu: libwebkit2gtk-4.1-0, Fedora: webkit2gtk4.1)."
+    say "      Install it and run this installer again. Everything else works without it."
+  else
+    cp "$tmp/agentv-tray" "$BIN/agentv-tray.new" && chmod 0755 "$BIN/agentv-tray.new" && mv -f "$BIN/agentv-tray.new" "$BIN/agentv-tray"
+  fi
+fi
 say "Installed into $BIN."
 case ":$PATH:" in *":$BIN:"*) ;; *) say "Add $BIN to your PATH (for example in ~/.profile)." ;; esac
 
 if [ "${AGENTV_NO_SERVICE:-}" = "" ]; then
-  "$BIN/agentv" service install && say "agentvd starts at login."
-  nohup "$BIN/agentvd" >/dev/null 2>&1 &
+  "$BIN/agentv" service install || say "note: could not register start at login."
+  "$BIN/agentv" start || true
 fi
 say ""
 say "Next: agentv setup claude-code   (or: agentv run -- <your agent>)"

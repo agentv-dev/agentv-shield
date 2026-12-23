@@ -87,6 +87,15 @@ func names(goos string) []string {
 	return []string{"agentvd" + ext, "agentv" + ext}
 }
 
+// optional lists files an archive may contain. They are installed when
+// present; platforms without the tray app simply lack it.
+func optional(goos string) []string {
+	if goos == "windows" {
+		return []string{"agentv-tray.exe"}
+	}
+	return []string{"agentv-tray"}
+}
+
 // Check fetches and verifies the channel manifest. newer reports whether it
 // is a later version than Current.
 func Check(ctx context.Context, o Options) (m *release.Manifest, newer bool, err error) {
@@ -145,7 +154,7 @@ func Apply(ctx context.Context, o Options, m *release.Manifest) error {
 	if hex.EncodeToString(sum[:]) != strings.ToLower(f.SHA256) {
 		return errors.New("download does not match the signed checksum")
 	}
-	files, err := extract(f.Name, data, names(o.GOOS))
+	files, err := extract(f.Name, data, names(o.GOOS), optional(o.GOOS))
 	if err != nil {
 		return err
 	}
@@ -176,10 +185,11 @@ func get(ctx context.Context, c *http.Client, u string, max int64) ([]byte, erro
 	return b, nil
 }
 
-// extract returns the wanted files (by base name) from a zip or tar.gz.
-func extract(name string, data []byte, want []string) (map[string][]byte, error) {
+// extract returns the wanted files, and the optional ones it finds, from a
+// zip or tar.gz.
+func extract(name string, data []byte, want, opt []string) (map[string][]byte, error) {
 	need := map[string]bool{}
-	for _, w := range want {
+	for _, w := range append(append([]string{}, want...), opt...) {
 		need[w] = true
 	}
 	out := map[string][]byte{}
@@ -289,6 +299,11 @@ func Rollback(dir string) error {
 	for _, x := range n {
 		if _, err := os.Stat(filepath.Join(dir, x+".old")); err != nil {
 			return errors.New("no previous version to roll back to")
+		}
+	}
+	for _, x := range optional(runtime.GOOS) {
+		if _, err := os.Stat(filepath.Join(dir, x+".old")); err == nil {
+			n = append(n, x)
 		}
 	}
 	for _, x := range n {

@@ -22,14 +22,42 @@ permissions:
   attestations: write
 
 jobs:
+  # The tray app uses each system's own web view, so it is built natively.
+  tray:
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, plat: windows-amd64, ext: .exe }
+          - { os: ubuntu-22.04, plat: linux-amd64, ext: "" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Linux webview dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+      - name: build
+        shell: bash
+        working-directory: desktop/src-tauri
+        run: |
+          export TAURI_CONFIG="{\"version\":\"${GITHUB_REF_NAME#v}\"}"
+          cargo build --release --locked --features tauri/custom-protocol
+          mkdir -p "$GITHUB_WORKSPACE/tray-out"
+          cp "target/release/agentv-desktop${{ matrix.ext }}" "$GITHUB_WORKSPACE/tray-out/agentv-tray${{ matrix.ext }}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: tray-${{ matrix.plat }}
+          path: tray-out/
+
   build:
+    needs: tray
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
       channel: ${{ steps.v.outputs.channel }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: go.mod
       - id: v
@@ -39,6 +67,10 @@ jobs:
           case "$v" in *-*) echo "channel=beta" >> "$GITHUB_OUTPUT" ;; *) echo "channel=stable" >> "$GITHUB_OUTPUT" ;; esac
       - name: tests
         run: go test ./... && go run ./cmd/agentv rules test
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: tray-*
+          path: tray
       - name: signing tools
         env:
           HAS_CERT: ${{ secrets.WINDOWS_CERT_PFX_BASE64 != '' }}
@@ -65,7 +97,8 @@ jobs:
           fi
           go run ./tools/release build -version "${{ steps.v.outputs.version }}" -channel "${{ steps.v.outputs.channel }}" \
             -base-url "https://github.com/${{ vars.RELEASES_REPO || github.repository }}/releases/download/${GITHUB_REF_NAME}" \
-            -update-url "https://github.com/${{ vars.RELEASES_REPO || github.repository }}/releases/latest/download" -out dist
+            -update-url "https://github.com/${{ vars.RELEASES_REPO || github.repository }}/releases/latest/download" \
+            -tray windows-amd64=tray/tray-windows-amd64/agentv-tray.exe -tray linux-amd64=tray/tray-linux-amd64/agentv-tray -out dist
           rm -f "$RUNNER_TEMP/cert.pfx" "$RUNNER_TEMP/cert.p12"
       - name: notarize (macOS)
         if: ${{ env.HAS_APPLE == 'true' }}
@@ -83,7 +116,7 @@ jobs:
         run: |
           go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.43.0
           for a in amd64 arm64; do for f in deb rpm; do nfpm package -f dist/packaging/nfpm-$a.yaml -p $f -t dist/; done; done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: dist
           path: dist/
@@ -92,8 +125,8 @@ jobs:
     needs: build
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: dist
           path: dist
@@ -102,7 +135,7 @@ jobs:
         run: |
           dotnet tool install --global wix --version 5.0.2
           $v = "${{ needs.build.outputs.version }}" -replace '-.*$', ''
-          wix build deploy\packaging\agentv.wxs -arch x64 -d Version=$v -d BinDir=dist\npm\cli-windows-amd64\bin -o dist\agentv-${{ needs.build.outputs.version }}-x64.msi
+          wix build deploy\packaging\agentv.wxs -arch x64 -d Version=$v -d BinDir=dist\npm\cli-windows-amd64\bin -d IconFile=desktop\src-tauri\icons\icon.ico -o dist\agentv-${{ needs.build.outputs.version }}-x64.msi
       - name: sign the MSI
         if: ${{ env.HAS_CERT == 'true' }}
         env:
@@ -115,7 +148,7 @@ jobs:
           $st = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Select-Object -Last 1).FullName
           & $st sign /f "$env:RUNNER_TEMP\cert.pfx" /p $env:PFX_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 (Get-ChildItem dist\*.msi).FullName
           Remove-Item "$env:RUNNER_TEMP\cert.pfx"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: dist-windows
           path: dist/*.msi
@@ -124,12 +157,12 @@ jobs:
     needs: [build, windows]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: dist*
           merge-multiple: true
           path: dist
-      - uses: actions/attest-build-provenance@v2
+      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
           subject-path: "dist/*.zip, dist/*.tar.gz, dist/*.deb, dist/*.rpm, dist/*.msi"
       - name: GitHub release

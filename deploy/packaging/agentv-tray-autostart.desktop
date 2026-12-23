@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=AgentV Shield
+Comment=See and control what AI coding agents do
+Exec=/usr/bin/agentv-tray
+Terminal=false
+Categories=Development;Security;

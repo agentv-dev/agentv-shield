@@ -155,3 +155,46 @@ func TestCompare(t *testing.T) {
 		}
 	}
 }
+
+// The tray app is replaced and rolled back with the rest, and an archive
+// without one still installs.
+func TestTrayIsOptional(t *testing.T) {
+	dir, key := setup(t)
+	tray := optional(runtime.GOOS)[0]
+	if err := os.WriteFile(filepath.Join(dir, tray), []byte("tray v1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	rel := publish(t, key, "0.3.0", "v2")
+	var buf bytes.Buffer
+	z := zip.NewWriter(&buf)
+	for _, n := range append(names(runtime.GOOS), tray) {
+		w, _ := z.Create(n)
+		_, _ = w.Write([]byte("v2"))
+	}
+	_ = z.Close()
+	name := "agentv_0.3.0_x.zip"
+	sum := sha256.Sum256(buf.Bytes())
+	m := release.Manifest{Schema: 1, Channel: "stable", Version: "0.3.0", Released: time.Now(),
+		Files: map[string]release.File{runtime.GOOS + "-" + runtime.GOARCH: {Name: name, SHA256: hex.EncodeToString(sum[:]), Size: int64(buf.Len())}}}
+	mb, _ := json.Marshal(m)
+	rel.files = map[string][]byte{"stable.json": mb, "stable.json.sig": release.Sign(key, mb), name: buf.Bytes()}
+	srv := httptest.NewServer(rel)
+	defer srv.Close()
+	o := Options{BaseURL: srv.URL, Current: "0.2.0", Pub: key.Public().(ed25519.PublicKey), InstallDir: dir}
+	mm, _, err := Check(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Apply(context.Background(), o, mm); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, tray)); string(b) != "v2" {
+		t.Fatalf("tray not updated: %q", b)
+	}
+	if err := Rollback(dir); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, tray)); string(b) != "tray v1" {
+		t.Fatalf("tray not rolled back: %q", b)
+	}
+}
