@@ -44,7 +44,7 @@ You wouldn't run unknown software without antivirus. AgentV Shield is that layer
 | 👀 **Sees everything** | Every command, file access, network request, LLM call, MCP tool call and package install, from any agent, attributed to the agent and session that did it. |
 | 🔔 **Warns quietly** | Most actions are just logged. Odd ones get a short notification saying *what* happened, *why* it was flagged and *which rule* fired. |
 | ⏸️ **Pauses the dangerous** | Turn a rule to *Enforce* and the action waits for **Allow once / Always allow / Stop**. Nothing is ever blocked unless you choose so. |
-| 🔐 **Keeps secrets secret** | Secrets are redacted before anything is stored. The local log is encrypted and tamper-evident. Nothing leaves your machine. No account, no telemetry. |
+| 🔐 **Keeps secrets secret** | Secrets are redacted before anything is stored. The local log is encrypted and tamper-evident. Your activity never leaves your machine; only the names of packages being installed are looked up online, which you can turn off. No account, no telemetry. |
 | 💸 **Shows the cost** | Tokens and dollars per session, model and agent, from the LLM traffic it already sees. |
 | 🧩 **Works with any agent** | Watches the three things every agent ends up doing (processes, files, network). Claude Code hooks, an MCP proxy and `agentv run` add extra context. |
 | ⚡ **Invisible** | Hook decisions take well under a millisecond. |

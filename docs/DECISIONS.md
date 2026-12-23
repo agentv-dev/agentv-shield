@@ -199,3 +199,6 @@ Only the tray app can answer a Pause (S6), but any process with the admin token 
 
 ## D-066 · 2026-12-23 · Accepted — The newest beta is "latest" until there is a stable release
 Install commands and `agentv update` use GitHub's `releases/latest/download`, which ignores pre-releases, so with only pre-releases published both failed. Until the first stable version, betas are published as normal releases with "beta" in the name. After that they are marked as pre-releases again, and the beta channel will need its own fixed address before the first stable release ships.
+
+## D-067 · 2026-12-23 · Accepted — Releases must contain the tray app
+The tray app was built and tested in CI but never packed, so installed copies could not show or answer a Pause. Each platform now builds it natively and passes it to the release tool (`-tray os-arch=path`); CI fails if the Linux dry run lacks it. It is optional to the updater, because macOS and ARM have no build yet. After an update the running tray app is restarted: `agentvd` accepts decisions only from the installed program, not from its renamed old copy.
