@@ -119,7 +119,7 @@ async fn api_send(state: State<'_, Shared>, method: String, path: String, body: 
         && !path.contains('?')
         && match method.as_str() {
             "POST" => path == "/v1/decide",
-            "PUT" => path == "/v1/settings" || (path.starts_with("/v1/rules/") && path.ends_with("/mode")),
+            "PUT" => path == "/v1/settings" || path == "/v1/pausing" || (path.starts_with("/v1/rules/") && path.ends_with("/mode")),
             "DELETE" => path.starts_with("/v1/allowlist/") || path == "/v1/events",
             _ => false,
         };

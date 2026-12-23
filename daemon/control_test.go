@@ -115,6 +115,22 @@ func TestSupplyLookupsSetting(t *testing.T) {
 	}
 }
 
+func TestSetRuleModesIsAllOrNothing(t *testing.T) {
+	c := newControl(t)
+	if err := c.SetRuleModes([]string{"rce.download_and_execute", "no.such_rule"}, "enforce"); err == nil {
+		t.Fatal("unknown rule accepted")
+	}
+	if c.Settings().RuleModes["rce.download_and_execute"] != "watch" {
+		t.Fatalf("half applied: %v", c.Settings().RuleModes)
+	}
+	if err := c.SetRuleModes([]string{"rce.download_and_execute", "self.tamper"}, "enforce"); err != nil {
+		t.Fatal(err)
+	}
+	if m := c.Settings().RuleModes; m["rce.download_and_execute"] != "enforce" || m["self.tamper"] != "enforce" {
+		t.Fatalf("not applied: %v", m)
+	}
+}
+
 func TestOrgPolicyOverridesAndLocksRuleModes(t *testing.T) {
 	c := newControl(t)
 	const id = "rce.download_and_execute"
