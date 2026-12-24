@@ -12,9 +12,14 @@ Five minutes from install to your first flag. Nothing is blocked: AgentV Shield 
 
 The installers need no administrator rights. They check every download against the release's signed checksums, put `agentvd` (the background service), `agentv` (the command line) and the tray app in your user folder, and start them now and at login.
 
-The tray app is included for Windows x64 and Linux x64 (Linux needs WebKitGTK 4.1). macOS and ARM have the command line and the background service for now.
+The window (tray app) is included for Windows x64 and for Linux x64 and ARM64 (Linux needs WebKitGTK 4.1). Windows on ARM has the command line and the background service. On macOS the release may not include the window yet; `sh scripts/build-macos.sh` builds and installs it on your own Mac.
 
-The programs are not code-signed yet, so Windows or macOS may show an "unknown publisher" warning.
+AgentV Shield is a free project, and code-signing certificates cost money every year, so the programs are not signed yet. Windows or macOS may therefore show an "unknown publisher" or "unidentified developer" message. The installer checks each download against the checksums published with the release. If your system still stops it:
+
+* **Windows:** choose **More info**, then **Run anyway**.
+* **macOS:** use the install command above rather than a browser download. For a file from the browser, open **System Settings → Privacy & Security** and choose **Open Anyway**.
+
+Prefer to build it yourself? On a Mac, run `sh scripts/build-macos.sh` in a copy of the repository. If you would like to help pay for certificates, see [Support](support.md). Thank you!
 
 > winget, Homebrew and npm packages are not published yet.
 
@@ -70,6 +75,6 @@ Each flag says what happened, why, and which rule fired. Secrets in commands and
 
 ```
 agentv uninstall --dry-run   # see what would be removed
-agentv uninstall             # remove hooks, MCP wrappers, the CA and login start-up
+agentv uninstall             # remove hooks, MCP wrappers, the CA, login start-up and the programs
 agentv uninstall --purge     # … and delete recorded events and keys
 ```
