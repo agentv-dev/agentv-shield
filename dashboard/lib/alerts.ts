@@ -53,6 +53,11 @@ export function isPrivateAddress(ip: string): boolean {
   const v = ip.toLowerCase();
   const m = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(v);
   if (m) return isPrivateAddress(m[1]);
+  const x = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(v); // the same, as URL() writes it
+  if (x) {
+    const [hi, lo] = [parseInt(x[1], 16), parseInt(x[2], 16)];
+    return isPrivateAddress(`${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`);
+  }
   return v === "::" || v === "::1" || v.startsWith("fc") || v.startsWith("fd") || v.startsWith("fe8") || v.startsWith("fe9") || v.startsWith("fea") || v.startsWith("feb") || v.startsWith("ff") || v.startsWith("64:ff9b");
 }
 
@@ -73,8 +78,9 @@ export function post(url: string, body: string | Buffer, headers: Record<string,
       cb(null, list[0].address, list[0].family);
     });
   };
-  if (net.isIP(u.hostname) && isPrivateAddress(u.hostname) && !allowPrivate()) {
-    return Promise.reject(new Error(`refusing to send to a private address (${u.hostname}); set ALLOW_PRIVATE_WEBHOOKS=1 for an internal endpoint`));
+  const literal = u.hostname.replace(/^\[|\]$/g, ""); // URL() keeps the brackets of an IPv6 address
+  if (net.isIP(literal) && isPrivateAddress(literal) && !allowPrivate()) {
+    return Promise.reject(new Error(`refusing to send to a private address (${literal}); set ALLOW_PRIVATE_WEBHOOKS=1 for an internal endpoint`));
   }
   return new Promise((resolve, reject) => {
     const req = lib.request(u, { method: "POST", headers: { "user-agent": "agentv-dashboard", "content-length": String(Buffer.byteLength(body)), ...headers }, lookup, timeout: timeoutMs }, (res) => {
