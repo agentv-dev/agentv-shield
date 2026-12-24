@@ -32,6 +32,7 @@ func cmdUninstall(args []string) error {
 	var projects multiFlag
 	fs.Var(&projects, "project", "also clean this project folder (repeatable; the current folder is always checked)")
 	global := fs.Bool("global", false, "with a non-default data folder (AGENTV_HOME), also clean user-wide agent settings")
+	keep := fs.Bool("keep-programs", false, "leave the program files in place")
 	_ = fs.Parse(args)
 
 	dir := dataDir()
@@ -122,7 +123,7 @@ func cmdUninstall(args []string) error {
 			e = uninstallTrust(a)
 		}
 		step("remove the AgentV Shield CA ("+a.Fingerprint()[:16]+") from your trust store", e)
-	} else if err == nil && runtime.GOOS != "windows" {
+	} else if err == nil && runtime.GOOS == "linux" {
 		fmt.Println(" ! check your trust store for the AgentV Shield CA:")
 		_ = uninstallTrust(a)
 	}
@@ -171,6 +172,18 @@ func cmdUninstall(args []string) error {
 		fmt.Println(" · kept your events and settings in", dir, "(add --purge to delete them)")
 	}
 
+	// 7. The program files, if our install script put them there.
+	if in := currentInstall(); in != nil && isDefault && !*keep {
+		var e error
+		if !*dry {
+			e = in.delete()
+		}
+		step("delete the program files", e)
+		if problems > 0 {
+			return fmt.Errorf("%d step(s) failed; the rest were done", problems)
+		}
+		return nil
+	}
 	exe, _ := os.Executable()
 	fmt.Println()
 	fmt.Println("Finally, remove the program files in", filepath.Dir(exe), "(or: brew uninstall agentv / winget uninstall AgentVShield.AgentVShield / npm rm -g agentv-shield / apt remove agentv).")
