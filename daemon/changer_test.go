@@ -42,9 +42,6 @@ func TestMain(m *testing.M) {
 // A process started by an agent holds the right token and still cannot take
 // a rule out of Enforce mode, over the real pipe/socket.
 func TestAgentCannotWeakenRules(t *testing.T) {
-	if runtime.GOOS != "windows" && runtime.GOOS != "linux" {
-		t.Skip("the caller cannot be identified on this system")
-	}
 	c := newControl(t)
 	const rule = "rce.download_and_execute"
 	if err := c.SetRuleMode(rule, "enforce"); err != nil {

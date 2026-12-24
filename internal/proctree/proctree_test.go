@@ -15,9 +15,6 @@ import (
 // TestTracksGrandchildren launches a shell that launches a child which
 // sleeps briefly, and checks both are reported with command lines.
 func TestTracksGrandchildren(t *testing.T) {
-	if runtime.GOOS != "windows" && runtime.GOOS != "linux" {
-		t.Skip("descendant sampling not implemented on " + runtime.GOOS)
-	}
 	var cmd *exec.Cmd
 	marker := "agentv-proctree-marker"
 	if runtime.GOOS == "windows" {
@@ -87,10 +84,8 @@ func TestListDescribeCwd(t *testing.T) {
 	if d.Cmdline == "" || d.Exe == "" {
 		t.Fatalf("describe: %+v", d)
 	}
-	if runtime.GOOS == "windows" || runtime.GOOS == "linux" {
-		wd, _ := os.Getwd()
-		if got := Cwd(self); !strings.EqualFold(filepath.Clean(got), filepath.Clean(wd)) {
-			t.Fatalf("cwd %q, want %q", got, wd)
-		}
+	wd, _ := os.Getwd()
+	if got := Cwd(self); !strings.EqualFold(filepath.Clean(got), filepath.Clean(wd)) {
+		t.Fatalf("cwd %q, want %q", got, wd)
 	}
 }

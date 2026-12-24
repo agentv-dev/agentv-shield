@@ -180,6 +180,14 @@ func build(args []string) error {
 		if err := npmPlatform(*out, plat, t.os, t.arch, *version, bins, notices); err != nil {
 			return err
 		}
+		if t.os == "darwin" && len(bins) > len(goBins) {
+			// install.sh builds the app bundle from these.
+			app, err := macAppFiles(dir, *version)
+			if err != nil {
+				return fmt.Errorf("%s: app bundle: %w", plat, err)
+			}
+			legal = append(legal, app...)
+		}
 		name := fmt.Sprintf("agentv_%s_%s_%s", *version, t.os, t.arch)
 		var arc string
 		if t.os == "windows" {
@@ -305,7 +313,7 @@ func writeTarGz(dst string, files []string) error {
 			return err
 		}
 		mode := int64(0o755)
-		if strings.HasSuffix(p, ".txt") {
+		if strings.HasSuffix(p, ".txt") || strings.HasSuffix(p, ".plist") || strings.HasSuffix(p, ".icns") {
 			mode = 0o644
 		}
 		if err := t.WriteHeader(&tar.Header{Name: filepath.Base(p), Mode: mode, Size: st.Size(), ModTime: epoch, Format: tar.FormatPAX}); err != nil {

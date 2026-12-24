@@ -30,6 +30,12 @@ func TestDetect(t *testing.T) {
 		{proctree.Proc{Name: "python3", Cmdline: `python3 manage.py runserver`}, ""},
 		{proctree.Proc{Name: "node", Cmdline: `node server.js`}, ""},
 		{proctree.Proc{Name: "Code.exe"}, ""},
+		// Claude Code's installer on Linux and macOS: the file is named after the version.
+		{proctree.Proc{Name: "2.1.353", Exe: "/home/a/.local/share/claude/versions/2.1.353", Cmdline: "claude"}, "claude-code"},
+		{proctree.Proc{Name: "2.1.353", Exe: "/opt/other/2.1.353", Cmdline: "/opt/other/2.1.353"}, ""},
+		{proctree.Proc{Name: "claude", Exe: "/Users/a/Library/Application Support/Claude/claude-code/2.1.353/claude.app/Contents/MacOS/claude"}, "claude-code"},
+		{proctree.Proc{Name: "codex-aarch64-apple-darwin", Exe: "/opt/codex-aarch64-apple-darwin", Cmdline: "codex --model x"}, "codex-cli"},
+		{proctree.Proc{Name: "vim", Exe: "/usr/bin/vim", Cmdline: "vim claude"}, ""},
 	}
 	for _, c := range cases {
 		if got := Detect(c.p); got != c.want {

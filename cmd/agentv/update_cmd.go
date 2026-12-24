@@ -6,13 +6,13 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"time"
 
 	"github.com/agentv-dev/agentv-shield/daemon"
 	"github.com/agentv-dev/agentv-shield/daemon/client"
+	"github.com/agentv-dev/agentv-shield/daemon/service"
 	"github.com/agentv-dev/agentv-shield/internal/release"
 	"github.com/agentv-dev/agentv-shield/internal/update"
 )
@@ -37,6 +37,7 @@ func cmdUpdate(args []string) error {
 		if err := update.Rollback(dir); err != nil {
 			return err
 		}
+		service.Reseal(dir)
 		fmt.Println("Restored the previous version in", dir)
 		restartDaemon(dir, "rollback")
 		restartTray(dir, trayWas)
@@ -80,6 +81,7 @@ func cmdUpdate(args []string) error {
 	if err := update.Apply(ctx, o, m); err != nil {
 		return err
 	}
+	service.Reseal(dir)
 	fmt.Printf("Installed %s in %s. `agentv update --rollback` goes back.\n", m.Version, dir)
 	restartDaemon(dir, "update to "+m.Version)
 	restartTray(dir, trayWas)
@@ -119,17 +121,10 @@ func restartDaemon(dir, reason string) {
 			break
 		}
 	}
-	name := "agentvd"
-	if runtime.GOOS == "windows" {
-		name += ".exe"
-	}
-	cmd := exec.Command(filepath.Join(dir, name))
-	detach(cmd)
-	if err := cmd.Start(); err != nil {
+	if err := startDaemon(dir, c); err != nil {
 		fmt.Fprintln(os.Stderr, "note: could not restart agentvd:", err)
 		return
 	}
-	_ = cmd.Process.Release()
 	fmt.Println("Restarted agentvd.")
 }
 

@@ -11,6 +11,7 @@ package agentwatch
 import (
 	"context"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -62,16 +63,45 @@ func base(name string) string {
 	return strings.TrimSuffix(strings.ToLower(filepath.Base(strings.ReplaceAll(name, `\`, "/"))), ".exe")
 }
 
+// versionName matches programs named after their version (see Detect).
+var versionName = regexp.MustCompile(`^\d+\.\d+\.\d+`)
+
+// calledAs returns the first argument of a command line: the name a program
+// was started by.
+func calledAs(line string) string {
+	line = strings.TrimSpace(line)
+	if line == "" {
+		return ""
+	}
+	if q := line[0]; q == '"' || q == '\'' {
+		if i := strings.IndexByte(line[1:], q); i >= 0 {
+			return line[1 : 1+i]
+		}
+	}
+	first, _, _ := strings.Cut(line, " ")
+	return first
+}
+
 // Detect names the agent a process is, or "".
 func Detect(p proctree.Proc) string {
 	n := base(p.Name)
 	exe := strings.ToLower(p.Exe)
+	// Claude Code's own installer runs a file named after the version
+	// (.../claude/versions/2.1.353), and the Claude desktop app for macOS
+	// carries Claude Code in an app bundle of its own.
+	if s := strings.ReplaceAll(exe, `\`, "/"); strings.Contains(s, "/claude/versions/") || strings.Contains(s, "/claude/claude-code/") {
+		return "claude-code"
+	}
 	for _, bad := range notAgentPaths {
 		if strings.Contains(exe, bad) {
 			return ""
 		}
 	}
 	if a, ok := agentImages[n]; ok {
+		return a
+	}
+	// Started through a link, or renamed: the name it was called by.
+	if a, ok := agentImages[base(calledAs(p.Cmdline))]; ok {
 		return a
 	}
 	if interpreters[n] {
@@ -108,8 +138,8 @@ type Watcher struct {
 
 	mu      sync.Mutex
 	agents  map[uint32]context.CancelFunc
-	active  map[uint32]Event // agent_start event per followed agent
-	checked map[uint32]bool  // PIDs already classified (cleared when gone)
+	active  map[uint32]Event  // agent_start event per followed agent
+	checked map[uint32]string // PID -> name when classified (cleared when gone)
 }
 
 // Run blocks until ctx is done.
@@ -124,7 +154,7 @@ func (w *Watcher) Run(ctx context.Context) {
 	w.agents = map[uint32]context.CancelFunc{}
 	w.active = map[uint32]Event{}
 	w.mu.Unlock()
-	w.checked = map[uint32]bool{}
+	w.checked = map[uint32]string{}
 	t := time.NewTicker(w.Scan)
 	defer t.Stop()
 	for {
@@ -157,12 +187,20 @@ func (w *Watcher) scan(ctx context.Context) {
 		}
 	}
 	for _, p := range ps {
-		if w.checked[p.PID] {
+		// On Linux and macOS a shell becomes the agent (exec) and keeps its
+		// PID, so a new name is classified again.
+		if n, ok := w.checked[p.PID]; ok && n == p.Name {
 			continue
 		}
-		w.checked[p.PID] = true
+		w.checked[p.PID] = p.Name
 		n := base(p.Name)
-		if _, ok := agentImages[n]; !ok && !interpreters[n] {
+		if _, ok := agentImages[n]; !ok && !interpreters[n] && !versionName.MatchString(n) {
+			continue
+		}
+		w.mu.Lock()
+		_, following := w.agents[p.PID]
+		w.mu.Unlock()
+		if following {
 			continue
 		}
 		d := proctree.Describe(p)

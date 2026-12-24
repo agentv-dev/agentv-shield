@@ -201,6 +201,7 @@ fn open_view(app: &AppHandle, view: Option<String>) {
         if let Some(v) = view {
             let _ = w.emit("shield://view", v);
         }
+        dock_icon(app, true);
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
@@ -210,7 +211,48 @@ fn open_view(app: &AppHandle, view: Option<String>) {
     show_main(app);
 }
 
+/// macOS: a Dock icon and the Cmd+Tab entry only while a window is open.
+fn dock_icon(_app: &AppHandle, _on: bool) {
+    #[cfg(target_os = "macos")]
+    {
+        use tauri::ActivationPolicy::{Accessory, Regular};
+        let _ = _app.set_activation_policy(if _on { Regular } else { Accessory });
+    }
+}
+
+/// macOS keyboard shortcuts come from the menu bar. Cmd+Q closes the
+/// windows but keeps the menu bar icon: without it there would be no
+/// notifications and no Pause dialog.
+#[cfg(target_os = "macos")]
+fn mac_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    use tauri::menu::Submenu;
+    let close = MenuItem::with_id(app, "close-windows", "Close Windows (Keeps Watching)", true, Some("Cmd+Q"))?;
+    let shield = Submenu::with_items(
+        app,
+        "AgentV Shield",
+        true,
+        &[&PredefinedMenuItem::hide(app, None)?, &PredefinedMenuItem::hide_others(app, None)?, &PredefinedMenuItem::separator(app)?, &close],
+    )?;
+    let edit = Submenu::with_items(
+        app,
+        "Edit",
+        true,
+        &[
+            &PredefinedMenuItem::undo(app, None)?,
+            &PredefinedMenuItem::redo(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::cut(app, None)?,
+            &PredefinedMenuItem::copy(app, None)?,
+            &PredefinedMenuItem::paste(app, None)?,
+            &PredefinedMenuItem::select_all(app, None)?,
+        ],
+    )?;
+    let window = Submenu::with_items(app, "Window", true, &[&PredefinedMenuItem::minimize(app, None)?, &PredefinedMenuItem::close_window(app, None)?])?;
+    Menu::with_items(app, &[&shield, &edit, &window])
+}
+
 fn show_main(app: &AppHandle) {
+    dock_icon(app, true);
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
         let _ = w.show();
@@ -232,6 +274,7 @@ fn show_main(app: &AppHandle) {
 }
 
 fn open_pause(app: &AppHandle) {
+    dock_icon(app, true);
     if let Some(w) = app.get_webview_window("pause") {
         let _ = w.show();
         let _ = w.set_focus();
@@ -453,10 +496,27 @@ pub fn run() {
             start_error,
             start_view
         ])
+        .on_window_event(|w, e| {
+            if matches!(e, tauri::WindowEvent::Destroyed) && w.app_handle().webview_windows().keys().all(|l| l == w.label()) {
+                dock_icon(w.app_handle(), false);
+            }
+        })
         .setup(|app| {
             if std::env::args().any(|a| a == "--quit") {
                 app.handle().exit(0); // none was running
                 return Ok(());
+            }
+            #[cfg(target_os = "macos")]
+            {
+                app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+                app.set_menu(mac_menu(app.handle())?)?;
+                app.on_menu_event(|app, e| {
+                    if e.id.as_ref() == "close-windows" {
+                        for w in app.webview_windows().values() {
+                            let _ = w.close();
+                        }
+                    }
+                });
             }
             let open = MenuItem::with_id(app, "open", "Open AgentV Shield", true, None::<&str>)?;
             let activity = MenuItem::with_id(app, "view:activity", "Activity", true, None::<&str>)?;
@@ -499,13 +559,13 @@ pub fn run() {
         })
         .build(tauri::generate_context!())
         .expect("error while building AgentV Shield");
-    app.run(|_app, e| {
-        if let RunEvent::ExitRequested { code, api, .. } = e {
-            // Last window closed: stay in the tray. Explicit Quit passes a code.
-            if code.is_none() {
-                api.prevent_exit();
-            }
-        }
+    app.run(|_app, e| match e {
+        // Last window closed: stay in the tray. Explicit Quit passes a code.
+        RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
+        // macOS: opened again from Finder, Launchpad or the Dock.
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { has_visible_windows: false, .. } => show_main(_app),
+        _ => {}
     });
 }
 
