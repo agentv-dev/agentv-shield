@@ -26,6 +26,20 @@ Get warned when they touch your secrets. Stop the truly dangerous before it runs
 
 ---
 
+## Install
+
+Download from the [latest release](https://github.com/agentv-dev/agentv-shield/releases):
+
+| OS | Recommended download | Install |
+| --- | --- | --- |
+| Windows | `.msi` (or `install.ps1`) | Run the installer |
+| Debian/Ubuntu | `.deb` | `sudo apt install ./agentv-shield_*.deb` |
+| Fedora/RHEL | `.rpm` | `sudo dnf install ./agentv-shield-*.rpm` |
+| Linux (other) | `.tar.gz` (or `install.sh`) | Extract and run, or run `install.sh` |
+| macOS | `.zip` | Extract and run |
+
+Verify before installing: download `SHA256SUMS` with your file and check it matches (`sha256sum -c SHA256SUMS` on Linux, `shasum -a 256 -c SHA256SUMS` on macOS, `Get-FileHash` on Windows), and check the release signature against the public key in [SECURITY.md](SECURITY.md).
+
 ## Why
 
 AI coding agents now run shell commands, read and write files, install packages and call the network **on your machine, as you**, often hundreds of times a session. Most of the time that's fine. Sometimes an agent:
