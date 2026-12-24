@@ -205,3 +205,12 @@ The tray app was built and tested in CI but never packed, so installed copies co
 
 ## D-068 · 2026-12-23 · Accepted — Recover rather than refuse to start
 A damaged history or settings file used to stop the daemon from starting, and on Windows nothing restarted it after a crash. Being unprotected is worse than losing history, so damaged files are set aside (never deleted, except by retention or at the user's request), the last working settings are restored, and the tray app restarts the service (5 times in 10 minutes at most). Every recovery is shown to the user. Consequence: someone who can already write to the data folder can make the daemon start with an empty history; this is visible in the window and leaves the old file behind.
+
+## D-069 · 2026-12-24 · Accepted — macOS: one app bundle, signed locally
+All three programs live in `~/Applications/AgentV Shield.app/Contents/MacOS`, and `~/.local/bin/agentv` links to the command. That keeps the "same folder as `agentvd`" check for the tray app, and macOS needs a bundle to show notifications. There is no paid Apple certificate, so the installer signs the app ad hoc. Files fetched by the install command carry no quarantine mark, so Gatekeeper does not stop them; browser downloads are stopped until the user allows them. The caller of the admin API is identified with `LOCAL_PEERPID` and the program path the kernel reports.
+
+## D-070 · 2026-12-24 · Accepted — The macOS window is built only when a runner exists
+GitHub never assigned this repository a macOS machine (standard, Intel and newest images were tried), and a release must not wait for one. The macOS build runs only if the repository variable `MACOS_RUNNER` names a runner. `scripts/build-macos.sh` builds the same bundle on any Mac.
+
+## D-071 · 2026-12-24 · Accepted — WebSockets pass through the gateway unread
+Reading them would need a parser per provider. The connection is recorded with its size and the note that the content was not inspected. The exception is OpenAI's Responses endpoint: it is answered with 426, on which clients use HTTPS, where tokens, cost and secrets are visible.

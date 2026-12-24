@@ -82,6 +82,8 @@ agentv run -- codex             # supervise any CLI agent
 agentv events --severity warn   # what got flagged
 ```
 
+> **Seeing an "unknown publisher" message?** AgentV Shield is a free project, and code-signing certificates cost money every year, so the programs are not signed yet. [What to do, and how to check your download](docs/site/quickstart.md#1-install). Thank you for understanding!
+
 Full walkthrough: [docs/site/quickstart.md](docs/site/quickstart.md) (about five minutes to your first flag).
 
 ## Everything is free

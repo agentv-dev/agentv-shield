@@ -4,6 +4,32 @@ All notable changes to this project are recorded here. Format follows Keep a Cha
 
 ## [Unreleased]
 
+## [0.9.0-rc.1] - 2026-12-24
+Release candidate: the version we plan to call 1.0 if nothing serious turns up. **macOS has been built and checked by the compiler, but not yet run on a real Mac**: please report what you find.
+
+### Added
+- **macOS support is complete in the code:** an app in `~/Applications` with a menu-bar icon, start at login, restart after a crash, and the same check of who answers a Pause or changes a setting as on Windows and Linux. Until GitHub gives this project a Mac to build on, the download may not include the window; `sh scripts/build-macos.sh` builds and installs everything on your own Mac.
+- The window for Linux on ARM64.
+- The history now shows which programs were behind a change to your settings ("Changed by").
+- `agentv uninstall` also deletes the programs, the PATH entry and the Start menu entry when the install script put them there. `--keep-programs` leaves them.
+- `agentv setup` finds VS Code, Cursor and Windsurf on macOS.
+- Our tests now install a release, use it and uninstall it, as a new user would.
+
+### Fixed
+- **WebSocket connections failed through the gateway.** They now pass through, recorded without their content. OpenAI model calls are asked to use HTTPS instead, so that cost and secrets can still be checked.
+- **A package counted as checked for a day when the look-up of known-malicious packages had failed.** It is now retried after 10 minutes, and the entry says that it could not be checked.
+- Connecting an agent replaced a settings file that is a symbolic link (dotfiles repositories), and failed on files saved with a byte-order mark.
+- Claude Code installed with its own installer was not recognised as an agent on macOS.
+- "Replay this session" did nothing for sessions older than a week.
+- Team sync hid only the first mention of your home folder in a command, and could crash on some non-Latin text.
+- After an update on macOS and Linux, the service is started again through launchd or systemd, so that it keeps being restarted after a crash.
+
+### Security
+- Dashboard: alert channels could be pointed at the server's own network with an IPv6 address written in brackets.
+
+### Good to know
+- The programs are not code-signed. AgentV Shield is a free project, and certificates cost money every year. The quick start explains the message Windows or macOS may show and how to check your download.
+
 ## [0.9.0-beta.4] - 2026-12-23
 Security update: closes ways for an agent to switch off its own guard, and tells you when one tries. Everyone on an earlier beta should update.
 
