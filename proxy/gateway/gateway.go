@@ -381,6 +381,14 @@ func (g *Gateway) serveUpstream(w http.ResponseWriter, r *http.Request, scheme, 
 		rec.Kind, rec.Endpoint = "llm", ep
 	}
 
+	upgrade := upgradeType(r.Header)
+	if upgrade != "" && isLLM && ep.API == llm.APIOpenAIResponses {
+		// Agents that try a WebSocket for model calls fall back to plain
+		// HTTPS on this answer, where tokens, cost and secrets can be seen.
+		http.Error(w, "AgentV Shield gateway: use HTTPS for this endpoint", http.StatusUpgradeRequired)
+		return
+	}
+
 	// 1. Stream the request body upstream, keeping a bounded copy for
 	// parsing and scanning (Watch mode: nothing waits on the scan).
 	tee := &teeBody{r: r.Body, max: MaxBody}
@@ -394,6 +402,10 @@ func (g *Gateway) serveUpstream(w http.ResponseWriter, r *http.Request, scheme, 
 	}
 	out.Host = r.Host
 	stripHop(out.Header)
+	if upgrade != "" {
+		out.Header.Set("Connection", "Upgrade")
+		out.Header.Set("Upgrade", upgrade)
+	}
 	if isLLM {
 		// Identity encoding lets us parse the response; every client must
 		// accept an unencoded response.
@@ -427,6 +439,10 @@ func (g *Gateway) serveUpstream(w http.ResponseWriter, r *http.Request, scheme, 
 	}
 	defer resp.Body.Close()
 	rec.Status = resp.StatusCode
+	if resp.StatusCode == http.StatusSwitchingProtocols {
+		g.splice(w, resp, rec)
+		return
+	}
 	hdr := w.Header()
 	for k, v := range resp.Header {
 		hdr[k] = append([]string(nil), v...)
@@ -483,6 +499,59 @@ func (g *Gateway) serveUpstream(w http.ResponseWriter, r *http.Request, scheme, 
 		}()
 	}
 	g.finish(rec)
+}
+
+// upgradeType returns the protocol a request asks to switch to, if any.
+func upgradeType(h http.Header) string {
+	for _, f := range h.Values("Connection") {
+		for _, k := range strings.Split(f, ",") {
+			if strings.EqualFold(strings.TrimSpace(k), "upgrade") {
+				return h.Get("Upgrade")
+			}
+		}
+	}
+	return ""
+}
+
+// splice joins client and provider after a protocol switch (WebSocket). The
+// content passes through unread; the record says so.
+func (g *Gateway) splice(w http.ResponseWriter, resp *http.Response, rec *Record) {
+	rec.Kind, rec.Inspected, rec.MetadataReason = "tunnel", false, "WebSocket: content is not inspected"
+	defer func() {
+		rec.Duration = time.Since(rec.Start)
+		g.emit(rec)
+	}()
+	up, ok := resp.Body.(io.ReadWriteCloser)
+	hj, ok2 := w.(http.Hijacker)
+	if !ok || !ok2 {
+		rec.Err = "connection cannot be switched"
+		http.Error(w, "AgentV Shield gateway: cannot switch protocols", http.StatusBadGateway)
+		return
+	}
+	conn, brw, err := hj.Hijack()
+	if err != nil {
+		rec.Err = err.Error()
+		return
+	}
+	defer conn.Close()
+	resp.Body = nil
+	if err := resp.Write(brw); err != nil {
+		rec.Err = err.Error()
+		return
+	}
+	if err := brw.Flush(); err != nil {
+		rec.Err = err.Error()
+		return
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		rec.BytesUp, _ = io.Copy(up, brw)
+		up.Close()
+	}()
+	rec.BytesDown, _ = io.Copy(conn, up)
+	conn.Close()
+	<-done
 }
 
 // feed passes response bytes to the parser; a parser bug disables parsing
