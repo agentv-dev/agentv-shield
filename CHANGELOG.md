@@ -16,6 +16,8 @@ Release candidate: the version we plan to call 1.0 if nothing serious turns up. 
 - Our tests now install a release, use it and uninstall it, as a new user would.
 
 ### Fixed
+- **Linux without a keystore (servers, minimal desktops): AgentV Shield could not start on a new machine**, because it tried to save its key before its folder existed.
+- Linux: when the keystore was still locked at login, new keys were made, which made older history unreadable. It now waits for the keystore instead.
 - **WebSocket connections failed through the gateway.** They now pass through, recorded without their content. OpenAI model calls are asked to use HTTPS instead, so that cost and secrets can still be checked.
 - **A package counted as checked for a day when the look-up of known-malicious packages had failed.** It is now retried after 10 minutes, and the entry says that it could not be checked.
 - Connecting an agent replaced a settings file that is a symbolic link (dotfiles repositories), and failed on files saved with a byte-order mark.
