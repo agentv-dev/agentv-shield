@@ -115,3 +115,27 @@ func TestPreToolUseTimeoutCoversPause(t *testing.T) {
 		t.Fatalf("PreToolUse timeout = %d, want 75", got)
 	}
 }
+
+func TestSettingsLinkAndReadabilityKept(t *testing.T) {
+	dir := t.TempDir()
+	real, link := filepath.Join(dir, "dotfiles.json"), filepath.Join(dir, "settings.json")
+	if err := os.WriteFile(real, []byte("\xef\xbb\xbf{\"statusLine\":\"a && b\"}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip("links are not available here: ", err)
+	}
+	s, err := readSettings(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writeSettings(link, s); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := os.Lstat(link); err != nil || st.Mode()&os.ModeSymlink == 0 {
+		t.Error("the link was replaced by a file")
+	}
+	if b, _ := os.ReadFile(real); !strings.Contains(string(b), "a && b") {
+		t.Errorf("rewritten as %s", b)
+	}
+}

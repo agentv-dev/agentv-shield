@@ -202,3 +202,21 @@ func BenchmarkCheckCached(b *testing.B) {
 		c.Check(cmds, "", 0)
 	}
 }
+
+// A failed look-up of malicious packages must not count as a clean result.
+func TestFailedAdvisoriesAreRetried(t *testing.T) {
+	var hits atomic.Int64
+	ep := fakeRegistries(t, &hits)
+	ep.OSV = "http://127.0.0.1:1"
+	c := New(ep, "", true)
+	reports, _ := c.Check(cmdparse.Parse("pip install reqests", "bash"), "", 5*time.Second)
+	if reports[0]["note"] == nil {
+		t.Fatalf("the report does not say it: %v", reports[0])
+	}
+	for _, e := range c.cache {
+		e.At = time.Now().Add(-ttlFailed - time.Minute)
+		if e.fresh() {
+			t.Error("kept as checked although the look-up failed")
+		}
+	}
+}
