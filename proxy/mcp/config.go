@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"time"
 )
@@ -69,6 +70,9 @@ func Unwrap(cfgPath string, dryRun bool) ([]Change, error) {
 }
 
 func rewrite(cfgPath string, dryRun bool, f func(string, map[string]any) Change) ([]Change, error) {
+	if real, err := filepath.EvalSymlinks(cfgPath); err == nil {
+		cfgPath = real // edit the file a link points to; keep the link
+	}
 	b, err := os.ReadFile(cfgPath)
 	if err != nil {
 		return nil, err

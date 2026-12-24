@@ -40,18 +40,20 @@ type Checker struct {
 }
 
 type entry struct {
-	Facts     facts     `json:"facts"`
-	Malicious []string  `json:"malicious,omitempty"`
-	Vulns     []string  `json:"vulns,omitempty"`
-	Status    string    `json:"status"` // checked | lookup_failed
-	Error     string    `json:"error,omitempty"`
-	At        time.Time `json:"at"`
+	Facts     facts    `json:"facts"`
+	Malicious []string `json:"malicious,omitempty"`
+	Vulns     []string `json:"vulns,omitempty"`
+	Status    string   `json:"status"` // checked | lookup_failed
+	Error     string   `json:"error,omitempty"`
+	// NoAdvisories: the malicious-package lookup failed, so ask again soon.
+	NoAdvisories bool      `json:"no_advisories,omitempty"`
+	At           time.Time `json:"at"`
 }
 
 func (e entry) fresh() bool {
 	ttl := ttlFound
 	switch {
-	case e.Status != "checked":
+	case e.Status != "checked" || e.NoAdvisories:
 		ttl = ttlFailed
 	case !e.Facts.Exists:
 		ttl = ttlMissing
@@ -71,7 +73,9 @@ func New(ep Endpoints, cachePath string, lookups bool) *Checker {
 	c.lookups.Store(lookups)
 	if cachePath != "" {
 		if b, err := os.ReadFile(cachePath); err == nil {
-			_ = json.Unmarshal(b, &c.cache)
+			if json.Unmarshal(b, &c.cache) != nil || c.cache == nil {
+				c.cache = map[string]entry{}
+			}
 		}
 	}
 	return c
@@ -167,7 +171,8 @@ func (c *Checker) lookup(key string, s Spec, ch chan struct{}) {
 	} else if e.Facts.Exists && s.Ecosystem != Homebrew {
 		e.Malicious, e.Vulns, err = c.reg.advisories(ctx, s)
 		if err != nil {
-			slog.Debug("supply: osv", "pkg", s.Name, "err", err)
+			e.NoAdvisories = true
+			slog.Warn("supply: advisory lookup failed", "err", err)
 		}
 	}
 	c.mu.Lock()
@@ -252,6 +257,9 @@ func (c *Checker) report(s Spec) map[string]any {
 	r["weekly_downloads"], r["install_scripts"], r["versions"], r["latest"], r["yanked"] = f.WeeklyDownloads, f.InstallScripts, f.Versions, f.Latest, f.Yanked
 	if f.InstallNote != "" {
 		r["note"] = f.InstallNote
+	}
+	if e.NoAdvisories {
+		r["note"] = "could not check for known-malicious advisories; will try again"
 	}
 	if e.Malicious != nil {
 		r["malicious"] = e.Malicious
