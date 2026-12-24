@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -60,17 +61,17 @@ func homeTilde(s, home string) string {
 	if home == "" || len(home) < 4 {
 		return s
 	}
-	for _, h := range []string{home, filepath.ToSlash(home)} {
-		if i := indexFold(s, h); i >= 0 {
-			s = s[:i] + "~" + s[i+len(h):]
-		}
-	}
-	return s
+	re := homeRe(home)
+	return re.ReplaceAllString(s, "~")
 }
 
-// indexFold finds sub in s, case-insensitively on paths like C:\Users.
-func indexFold(s, sub string) int {
-	return strings.Index(strings.ToLower(s), strings.ToLower(sub))
+// homeRe matches the home folder with either kind of slash, ignoring case.
+func homeRe(home string) *regexp.Regexp {
+	parts := strings.Split(filepath.ToSlash(home), "/")
+	for i, p := range parts {
+		parts[i] = regexp.QuoteMeta(p)
+	}
+	return regexp.MustCompile("(?i)" + strings.Join(parts, `[/\\]+`))
 }
 
 // Source is the event store as the syncer needs it.
