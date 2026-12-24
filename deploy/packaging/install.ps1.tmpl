@@ -42,7 +42,7 @@ try {
     $sig = Get-AuthenticodeSignature (Join-Path $Bin $exe)
     if ($sig.Status -ne "Valid") { $unsigned += $exe }
   }
-  if ($unsigned) { Write-Host "note: not code-signed yet, so Windows may show an unknown-publisher warning ($($unsigned -join ', ')). The download matched its published checksum." }
+  if ($unsigned) { Write-Host "note: AgentV Shield is a free project and code-signing certificates cost money, so the programs are not signed yet and Windows may show an unknown-publisher message. This download matched its published checksum." }
   $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
   if (-not $userPath) { $userPath = "" }
   if (-not $env:AGENTV_NO_PATH -and ($userPath -split ";") -notcontains $Bin) {
