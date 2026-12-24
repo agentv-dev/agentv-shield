@@ -108,7 +108,7 @@ esac
 
 if [ "${AGENTV_NO_SERVICE:-}" = "" ]; then
   "$BIN/agentv" service install || say "note: could not register start at login."
-  "$BIN/agentv" start || true
+  "$BIN/agentv" start || say "note: AgentV Shield did not start; 'agentv doctor' says why."
 fi
 say ""
 say "AgentV Shield is free and not signed with a paid Apple or Microsoft certificate;"

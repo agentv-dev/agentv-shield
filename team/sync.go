@@ -67,7 +67,7 @@ func homeTilde(s, home string) string {
 
 // homeRe matches the home folder with either kind of slash, ignoring case.
 func homeRe(home string) *regexp.Regexp {
-	parts := strings.Split(filepath.ToSlash(home), "/")
+	parts := strings.Split(strings.ReplaceAll(home, `\`, "/"), "/")
 	for i, p := range parts {
 		parts[i] = regexp.QuoteMeta(p)
 	}

@@ -76,7 +76,9 @@ try {
     if ($IsLinux) { Assert (-not (Test-Path "$HOME/.config/systemd/user/agentv.service")) 'no systemd unit is left' }
 }
 finally {
-    $log = Get-ChildItem -Recurse -Filter 'agentvd*.log' "$HOME/.local/share/agentv", "$HOME/Library/Application Support", "$env:LOCALAPPDATA/AgentVShield" -ErrorAction SilentlyContinue | Select-Object -First 1
+    # Only folders that exist: with a missing one, -Recurse searches the disk.
+    $data = "$HOME/.local/share/agentv", "$HOME/Library/Application Support/AgentVShield", "$env:LOCALAPPDATA/AgentVShield" | Where-Object { Test-Path $_ }
+    $log = $data | ForEach-Object { Get-ChildItem -Recurse -Filter '*.log' $_ } | Select-Object -First 1
     if ($log) { Write-Host '--- service log'; Get-Content $log -Tail 30 }
     Stop-Process -Id $web.Id -ErrorAction SilentlyContinue
 }

@@ -244,9 +244,28 @@ func randHex(n int) string {
 // keystore is available (e.g. headless Linux) it falls back to a 0600 file
 // in dir and reports keystore=false so `doctor` can warn.
 func Secret(dir, name string) (secret []byte, keystore bool, err error) {
-	if v, err := keyring.Get(keyringService, name); err == nil {
+	// The key is asked for before anything else exists on a new machine.
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, false, err
+	}
+	marker := filepath.Join(dir, keystoreMarker)
+	_, merr := os.Stat(marker)
+	v, err := keyring.Get(keyringService, name)
+	// At login the keystore can still be locked. If the keys are in there,
+	// making new ones would lose the history and lock out the window.
+	for i := 0; merr == nil && err != nil && !errors.Is(err, keyring.ErrNotFound); i++ {
+		if i == keystoreTries {
+			return nil, false, fmt.Errorf("your system's keystore holds AgentV Shield's keys but cannot be opened yet (is it locked?): %w", err)
+		}
+		time.Sleep(keystoreWait)
+		v, err = keyring.Get(keyringService, name)
+	}
+	if err == nil {
 		b, derr := base64.StdEncoding.DecodeString(v)
 		if derr == nil && len(b) == 32 {
+			if merr != nil {
+				_ = os.WriteFile(marker, nil, 0o600)
+			}
 			return b, true, nil
 		}
 	}
@@ -255,6 +274,7 @@ func Secret(dir, name string) (secret []byte, keystore bool, err error) {
 		if k, derr := base64.StdEncoding.DecodeString(string(b)); derr == nil && len(k) == 32 {
 			// prefer moving a file key into the keystore if it is available now
 			if keyring.Set(keyringService, name, string(b)) == nil {
+				_ = os.WriteFile(marker, nil, 0o600)
 				_ = os.Remove(file)
 				return k, true, nil
 			}
@@ -267,6 +287,7 @@ func Secret(dir, name string) (secret []byte, keystore bool, err error) {
 	}
 	enc := base64.StdEncoding.EncodeToString(k)
 	if err := keyring.Set(keyringService, name, enc); err == nil {
+		_ = os.WriteFile(marker, nil, 0o600)
 		return k, true, nil
 	} else {
 		slog.Warn("OS keystore unavailable; using a 0600 key file", "err", err)
@@ -276,6 +297,15 @@ func Secret(dir, name string) (secret []byte, keystore bool, err error) {
 	}
 	return k, false, nil
 }
+
+// keystoreMarker notes that the OS keystore has worked here before.
+const keystoreMarker = ".keystore"
+
+// How long to wait for a keystore that is locked (variables for tests).
+var (
+	keystoreTries = 6
+	keystoreWait  = 500 * time.Millisecond
+)
 
 // DeleteSecrets removes AgentV Shield's keystore entries (uninstall).
 func DeleteSecrets(names ...string) {
