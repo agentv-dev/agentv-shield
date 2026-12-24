@@ -76,11 +76,32 @@ jobs:
           sh -n dist/install.sh
           tar -tzf dist/agentv_0.0.0-ci_linux_amd64.tar.gz | tee files.txt
           grep -qx agentv-tray files.txt   # a release without the tray app shipped once
+          sh -n scripts/build-macos.sh
+          go run ./tools/release build -version 0.0.0-ci -only darwin/arm64 -tray darwin-arm64=/bin/true -base-url https://example.invalid -out dist-mac
+          tar -tzf dist-mac/agentv_0.0.0-ci_darwin_arm64.tar.gz | tee files.txt
+          for f in agentv-tray Info.plist icon.icns; do grep -qx "$f" files.txt; done
+
+  install:
+    # Builds a release and does what a new user does: install, connect Claude
+    # Code, get a warning, restart, uninstall.
+    name: install and use (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest","windows-latest","macos-latest"]' || '["ubuntu-latest","windows-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+      - name: install, use and uninstall
+        shell: pwsh
+        run: deploy/packaging/test-install.ps1
 
   performance:
     # Latency thresholds from bench/README.md, on a quiet runner.
     runs-on: ubuntu-latest
-    needs: go
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
