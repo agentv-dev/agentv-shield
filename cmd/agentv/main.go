@@ -553,19 +553,41 @@ func cmdVerify() error {
 	return fmt.Errorf("event log TAMPERED at row %d: %s", res.BrokenAt, res.Reason)
 }
 
+// daemonPath returns the agentvd next to this program. The folder the
+// program was called from comes first: Homebrew links it there, and the
+// linked folder's own name changes with every version.
+func daemonPath() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	name := "agentvd"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	p := filepath.Join(filepath.Dir(exe), name)
+	if _, err := os.Stat(p); err == nil {
+		return p, nil
+	}
+	if r, err := filepath.EvalSymlinks(exe); err == nil {
+		if q := filepath.Join(filepath.Dir(r), name); q != p {
+			if _, err := os.Stat(q); err == nil {
+				return q, nil
+			}
+		}
+	}
+	return "", fmt.Errorf("agentvd not found next to agentv (%s)", p)
+}
+
 func cmdService(args []string) error {
 	if len(args) == 0 {
 		return fmt.Errorf("usage: agentv service install|uninstall")
 	}
 	switch args[0] {
 	case "install":
-		exe, err := os.Executable()
+		agentvd, err := daemonPath()
 		if err != nil {
 			return err
-		}
-		agentvd := filepath.Join(filepath.Dir(exe), "agentvd"+filepath.Ext(exe))
-		if _, err := os.Stat(agentvd); err != nil {
-			return fmt.Errorf("agentvd not found next to agentv (%s)", agentvd)
 		}
 		where, err := service.Install(agentvd)
 		if err != nil {
@@ -688,8 +710,6 @@ func cmdDoctor() error {
 			exe = r
 		}
 		switch t := service.TrayPath(filepath.Dir(exe)); {
-		case t == "" && runtime.GOOS == "darwin":
-			add("tray app", false, true, "not available on macOS yet: flags are in `agentv events`, and paused actions use your agent's own prompt")
 		case t == "":
 			add("tray app", false, true, "not installed: no notifications or Pause window — run the installer again to add it")
 		case !trayRunning(t):

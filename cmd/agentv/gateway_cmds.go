@@ -105,7 +105,21 @@ func cmdCA(args []string) error {
 	return fmt.Errorf("unknown ca command %q", args[0])
 }
 
+const loginKeychain = "Library/Keychains/login.keychain-db"
+
+func keychain() string {
+	h, _ := os.UserHomeDir()
+	return filepath.Join(h, filepath.FromSlash(loginKeychain))
+}
+
 func trustState(a *ca.Authority) string {
+	if runtime.GOOS == "darwin" {
+		out, _ := exec.Command("security", "find-certificate", "-a", "-Z", "-c", a.Cert.Subject.CommonName, keychain()).Output()
+		if strings.Contains(strings.ToLower(string(out)), strings.ToLower(a.Fingerprint())) {
+			return "installed (current user)"
+		}
+		return "not installed"
+	}
 	if runtime.GOOS != "windows" {
 		return "unknown on this OS (check your system trust settings)"
 	}
@@ -131,7 +145,10 @@ func installTrust(a *ca.Authority) error {
 		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 		return cmd.Run()
 	case "darwin":
-		fmt.Printf("Run:\n  security add-trusted-cert -r trustRoot -k ~/Library/Keychains/login.keychain-db %q\n", a.CertPath)
+		fmt.Println("macOS will now ask for your password to confirm.")
+		cmd := exec.Command("security", "add-trusted-cert", "-r", "trustRoot", "-k", keychain(), a.CertPath)
+		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+		return cmd.Run()
 	default:
 		fmt.Printf("Distribution-specific. For Debian/Ubuntu (system-wide, needs sudo):\n  sudo cp %q /usr/local/share/ca-certificates/agentv.crt && sudo update-ca-certificates\n", a.CertPath)
 	}
@@ -145,7 +162,9 @@ func uninstallTrust(a *ca.Authority) error {
 		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 		return cmd.Run()
 	case "darwin":
-		fmt.Printf("Run:\n  security delete-certificate -Z %s ~/Library/Keychains/login.keychain-db\n", strings.ToUpper(a.Fingerprint()))
+		cmd := exec.Command("security", "delete-certificate", "-t", "-Z", strings.ToUpper(a.Fingerprint()), keychain())
+		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+		return cmd.Run()
 	default:
 		fmt.Println("Remove /usr/local/share/ca-certificates/agentv.crt and run `sudo update-ca-certificates --fresh`.")
 	}
@@ -207,19 +226,34 @@ func detectAgents() []found {
 	local := os.Getenv("LOCALAPPDATA")
 	roaming := os.Getenv("APPDATA")
 	var out []found
+	app := func(names ...string) string {
+		var at []string
+		for _, n := range names {
+			switch runtime.GOOS {
+			case "windows":
+				at = append(at, filepath.Join(local, "Programs", n))
+			case "darwin":
+				at = append(at, filepath.Join("/Applications", n+".app"), filepath.Join(home, "Applications", n+".app"))
+			}
+		}
+		for _, p := range at {
+			if exists(p) {
+				return p
+			}
+		}
+		return ""
+	}
 	add := func(name, where, how string) { out = append(out, found{name, where, how}) }
 
 	if p := lookPath("claude"); p != "" {
 		add("Claude Code (CLI)", p, "hooks + gateway: `agentv setup claude-code --gateway`")
-	} else if p := globFirst(filepath.Join(roaming, "Claude", "claude-code", "*", "*", "claude.exe")); p != "" {
+	} else if p := firstNonEmpty(globFirst(filepath.Join(roaming, "Claude", "claude-code", "*", "*", "claude.exe")),
+		globFirst(filepath.Join(home, "Library", "Application Support", "Claude", "claude-code", "*", "claude.app"))); p != "" {
 		add("Claude Code (bundled with the Claude desktop app)", p, "hooks + gateway: `agentv setup claude-code --gateway`")
 	} else if exists(filepath.Join(home, ".claude")) {
 		add("Claude Code (settings only)", filepath.Join(home, ".claude"), "hooks + gateway: `agentv setup claude-code --gateway`")
 	}
-	vscode := lookPath("code")
-	if vscode == "" && exists(filepath.Join(local, "Programs", "Microsoft VS Code")) {
-		vscode = filepath.Join(local, "Programs", "Microsoft VS Code")
-	}
+	vscode := firstNonEmpty(lookPath("code"), app("Microsoft VS Code", "Visual Studio Code"))
 	if vscode != "" {
 		add("VS Code", vscode, "gateway via VS Code `http.proxy` + `agentv ca install` (OS trust store)")
 		exts := filepath.Join(home, ".vscode", "extensions")
@@ -230,11 +264,11 @@ func detectAgents() []found {
 			}
 		}
 	}
-	if p := lookPath("cursor"); p != "" || exists(filepath.Join(local, "Programs", "cursor")) {
-		add("Cursor", firstNonEmpty(p, filepath.Join(local, "Programs", "cursor")), "gateway via `http.proxy` + `agentv ca install`; Cursor's own backend (gRPC) is metadata-only")
+	if p := firstNonEmpty(lookPath("cursor"), app("Cursor")); p != "" {
+		add("Cursor", p, "gateway via `http.proxy` + `agentv ca install`; Cursor's own backend (gRPC) is metadata-only")
 	}
-	if p := lookPath("windsurf"); p != "" || exists(filepath.Join(local, "Programs", "Windsurf")) {
-		add("Windsurf", firstNonEmpty(p, filepath.Join(local, "Programs", "Windsurf")), "gateway via `http.proxy` + `agentv ca install`")
+	if p := firstNonEmpty(lookPath("windsurf"), app("Windsurf")); p != "" {
+		add("Windsurf", p, "gateway via `http.proxy` + `agentv ca install`")
 	}
 	if p := lookPath("codex"); p != "" {
 		add("Codex CLI", p, "gateway: run it with the variables from `agentv setup env --agent codex`")

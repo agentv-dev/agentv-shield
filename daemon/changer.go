@@ -45,6 +45,9 @@ func noAgentChanger(tray func(net.Conn) (string, error)) func(net.Conn) (string,
 		if agent != "" {
 			return "", &server.AgentError{Agent: agent}
 		}
+		if chain := agentwatch.Callers(pid); chain != "" {
+			return "user via command line (" + chain + ")", nil
+		}
 		return "user via command line", nil
 	}
 }

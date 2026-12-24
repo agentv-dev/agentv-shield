@@ -32,7 +32,7 @@ class Agentv < Formula
 
   service do
     run [opt_bin/"agentvd"]
-    keep_alive true
+    keep_alive successful_exit: false
     log_path var/"log/agentv.log"
     error_log_path var/"log/agentv.log"
   end

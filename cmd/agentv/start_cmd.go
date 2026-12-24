@@ -40,13 +40,15 @@ func startDaemon(dir string, c *client.Client) error {
 	if _, err := os.Stat(p); err != nil {
 		return fmt.Errorf("agentvd is missing from %s: run the installer again", dir)
 	}
-	cmd := exec.Command(p)
-	detach(cmd)
-	if err := cmd.Start(); err != nil {
-		return err
-	}
 	ended := make(chan struct{})
-	go func() { _ = cmd.Wait(); close(ended) }()
+	if os.Getenv("AGENTV_HOME") != "" || !service.StartRegistered(p) {
+		cmd := exec.Command(p)
+		detach(cmd)
+		if err := cmd.Start(); err != nil {
+			return err
+		}
+		go func() { _ = cmd.Wait(); close(ended) }()
+	}
 	for end := time.Now().Add(15 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
 		if daemonUp(c) {
 			return nil
@@ -100,7 +102,7 @@ func cmdStart() error {
 		fmt.Println("AgentV Shield is running.")
 	}
 	if t := service.TrayPath(dir); t != "" && !trayRunning(t) && hasDisplay() {
-		if err := service.StartTray(t); err != nil {
+		if err := service.StartTray(t, false); err != nil {
 			fmt.Fprintln(os.Stderr, "note: the tray app did not start:", err)
 		}
 	}
@@ -162,7 +164,7 @@ func cmdOpen(args []string) error {
 			return err
 		}
 	}
-	return service.StartTray(t, a...)
+	return service.StartTray(t, trayRunning(t), a...)
 }
 
 func hasDisplay() bool {
@@ -206,7 +208,7 @@ func restartTray(dir string, was bool) {
 	for i := 0; i < 50 && trayRunning(t); i++ {
 		time.Sleep(100 * time.Millisecond)
 	}
-	if err := service.StartTray(t); err != nil {
+	if err := service.StartTray(t, false); err != nil {
 		fmt.Fprintln(os.Stderr, "note: could not restart the tray app:", err)
 		return
 	}

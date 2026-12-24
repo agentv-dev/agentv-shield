@@ -260,6 +260,7 @@ function selectEvent(e) {
   add("Time", new Date(e.timestamp).toLocaleString());
   add("Agent", [agentName(e.agent?.name), e.agent?.version].filter(Boolean).join(" "));
   add("Seen by", LAYERS[e.layer] || e.layer);
+  add("Changed by", e.details?.by);
   add("Session", e.session_id);
   add("Project", e.workspace);
   add("Result", (e.details?.refused ? "Refused: agents cannot change AgentV Shield" : DECISIONS[e.decision] || (e.decision || "").replace(/_/g, " ")) + (e.details?.decided_by ? ` (${e.details.decided_by})` : ""));
@@ -269,7 +270,7 @@ function selectEvent(e) {
     add("Cost (estimate)", e.cost_usd ? fmt.usd(e.cost_usd) : e.details?.cost?.note);
   }
   if (e.redactions) add("Secrets redacted", Object.entries(e.redactions).map(([k, n]) => `${k} ×${n}`).join(", "));
-    d.append(el("h3", { text: "Details" }), kv);
+  d.append(el("h3", { text: "Details" }), kv);
   if (e.details && Object.keys(e.details).length) {
     d.append(el("details", {}, el("summary", { text: "Technical details" }), el("pre.out", { text: JSON.stringify({ capture: e.capture_confidence, ...e.details }, null, 2) })));
   }
@@ -292,8 +293,7 @@ let tl = [], tlPos = -1, tlTimer = null;
 let sessionsList = [];
 async function openSessionById(id) {
   if (!sessionsList.length) await loadSessions();
-  const s = sessionsList.find((x) => x.id === id);
-  if (s) openSession(s, $("sessions"));
+  openSession(sessionsList.find((x) => x.id === id) || { id }, $("sessions")); // may be older than the list
 }
 async function loadSessions() {
   const tb = clear($("sessions"));
@@ -489,7 +489,7 @@ async function caRun(action) {
   if (action === "uninstall" && !confirm("Remove the AgentV Shield certificate from your user's trust store? Agents set up through the gateway will fall back to metadata-only capture.")) return;
   const out = $("ca-out");
   out.hidden = false;
-  out.textContent = action === "install" ? "Windows will ask you to confirm…" : "…";
+  out.textContent = action === "install" ? "Your system may ask you to confirm…" : "…";
   try { out.textContent = await api.ca(action); } catch (e) { out.textContent = String(e); }
 }
 $("ca-status").addEventListener("click", () => caRun("status"));

@@ -26,6 +26,31 @@ func AgentAbove(pid uint32) (string, error) {
 	return agentAbove(pid, ps, proctree.Describe, root, markedBy)
 }
 
+// Callers lists the programs behind pid, nearest first, for the record of
+// who changed a setting.
+func Callers(pid uint32) string {
+	ps, err := proctree.List()
+	if err != nil {
+		return ""
+	}
+	by := make(map[uint32]proctree.Proc, len(ps))
+	for _, p := range ps {
+		by[p.PID] = p
+	}
+	self, ok := by[pid]
+	if !ok {
+		return ""
+	}
+	names := []string{self.Name}
+	for _, p := range ancestors(self, by) {
+		if len(names) == 6 {
+			break
+		}
+		names = append(names, p.Name)
+	}
+	return strings.Join(names, " < ")
+}
+
 // ErrOrphan: whoever started the process has exited. On Windows that hides
 // the rest of the chain, and it is common: Git Bash runs every script
 // through a helper process that exits at once.

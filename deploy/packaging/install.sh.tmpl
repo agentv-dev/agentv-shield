@@ -1,8 +1,8 @@
 #!/bin/sh
 # AgentV Shield installer for macOS and Linux (version {{.Version}}).
 #   curl -fsSL {{.BaseURL}}/install.sh | sh
-# Installs agentvd, agentv and (Linux x86-64) the tray app into ~/.local/bin (or $AGENTV_BIN),
-# without root. Checks the download against SHA256SUMS, and SHA256SUMS
+# Installs into ~/.local/bin (or $AGENTV_BIN), without root. On macOS the app
+# goes into ~/Applications (or $AGENTV_APPS) and ~/.local/bin links to it. Checks the download against SHA256SUMS, and SHA256SUMS
 # against the AgentV Shield release key when OpenSSL 3 is available.
 set -eu
 
@@ -55,25 +55,66 @@ if command -v sha256sum >/dev/null 2>&1; then got="$(sha256sum "$tmp/$name" | cu
 else got="$(shasum -a 256 "$tmp/$name" | cut -d' ' -f1)"; fi
 [ "$want" = "$got" ] || fail "checksum mismatch for $name"
 
+mkdir -p "$tmp/x"
+tar -xzf "$tmp/$name" -C "$tmp/x"
+
+# put FILE DIR: replace a program in one step, also while it is running.
+put() {
+  cp "$tmp/x/$1" "$2/$1.new" && chmod 0755 "$2/$1.new" && mv -f "$2/$1.new" "$2/$1"
+}
+
+# Stop the version that runs now, so that the new one is the one started.
+if [ -x "$BIN/agentv" ] && [ "${AGENTV_NO_SERVICE:-}" = "" ]; then
+  "$BIN/agentv" stop >/dev/null 2>&1 || true
+fi
+
 mkdir -p "$BIN"
-tar -xzf "$tmp/$name" -C "$tmp" agentvd agentv
-cp "$tmp/agentvd" "$tmp/agentv" "$BIN/"
-chmod 0755 "$BIN/agentvd" "$BIN/agentv"
-if tar -xzf "$tmp/$name" -C "$tmp" agentv-tray 2>/dev/null; then
-  if ldd "$tmp/agentv-tray" 2>/dev/null | grep -q "not found"; then
+if [ "$os" = darwin ] && [ -f "$tmp/x/agentv-tray" ]; then
+  APP="${AGENTV_APPS:-$HOME/Applications}/AgentV Shield.app"
+  mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+  cp "$tmp/x/Info.plist" "$APP/Contents/Info.plist"
+  cp "$tmp/x/icon.icns" "$APP/Contents/Resources/icon.icns"
+  for f in agentvd agentv agentv-tray; do put "$f" "$APP/Contents/MacOS"; done
+  # A local signature, not a paid Apple one: macOS needs some signature to
+  # run programs on Apple silicon and to show their notifications.
+  codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || say "note: could not sign the app locally."
+  rm -f "$BIN/agentvd" "$BIN/agentv" "$BIN/agentv-tray"
+  ln -s "$APP/Contents/MacOS/agentv" "$BIN/agentv"
+  say "Installed $APP."
+else
+  put agentvd "$BIN"
+  put agentv "$BIN"
+fi
+if [ "$os" = linux ] && [ -f "$tmp/x/agentv-tray" ]; then
+  if ldd "$tmp/x/agentv-tray" 2>/dev/null | grep -q "not found"; then
     say "note: the tray app needs WebKitGTK 4.1 (Debian/Ubuntu: libwebkit2gtk-4.1-0, Fedora: webkit2gtk4.1)."
     say "      Install it and run this installer again. Everything else works without it."
   else
-    cp "$tmp/agentv-tray" "$BIN/agentv-tray.new" && chmod 0755 "$BIN/agentv-tray.new" && mv -f "$BIN/agentv-tray.new" "$BIN/agentv-tray"
+    put agentv-tray "$BIN"
   fi
 fi
 say "Installed into $BIN."
-case ":$PATH:" in *":$BIN:"*) ;; *) say "Add $BIN to your PATH (for example in ~/.profile)." ;; esac
+run="agentv"
+case ":$PATH:" in
+  *":$BIN:"*) ;;
+  *)
+    run="$BIN/agentv"
+    case "${SHELL:-}" in */zsh) rc="~/.zshrc" ;; */bash) rc="~/.bashrc" ;; *) rc="your shell's start-up file" ;; esac
+    say ""
+    say "To type just 'agentv', add this line to $rc and open a new terminal:"
+    say "  export PATH=\"$BIN:\$PATH\""
+    ;;
+esac
 
 if [ "${AGENTV_NO_SERVICE:-}" = "" ]; then
   "$BIN/agentv" service install || say "note: could not register start at login."
   "$BIN/agentv" start || true
 fi
 say ""
-say "Next: agentv setup claude-code   (or: agentv run -- <your agent>)"
-say "      agentv doctor"
+say "AgentV Shield is free and not signed with a paid Apple or Microsoft certificate;"
+say "this download matched its published checksum."
+say ""
+say "Next, connect your agent:"
+say "  $run setup claude-code   (or, for any other agent: $run run -- <your agent>)"
+say "  $run open                opens the window"
+say "  $run doctor              checks that everything works"

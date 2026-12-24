@@ -4,8 +4,10 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
+	"text/template"
 )
 
 // trayFlag collects -tray os-arch=path. The tray app is Rust with a native
@@ -34,6 +36,28 @@ func copyFile(dst, src string) error {
 		return err
 	}
 	return os.WriteFile(dst, b, 0o755)
+}
+
+// minMacOS is the oldest macOS the Go runtime supports (Go 1.27).
+const minMacOS = "13.0"
+
+// macAppFiles writes the Info.plist and icon of the macOS app bundle to dir.
+func macAppFiles(dir, version string) ([]string, error) {
+	t, err := template.ParseFiles(filepath.Join(tmplDir, "Info.plist.tmpl"))
+	if err != nil {
+		return nil, err
+	}
+	short, _, _ := strings.Cut(version, "-") // Apple allows digits and dots only
+	plist := filepath.Join(dir, "Info.plist")
+	f, err := os.Create(plist)
+	if err != nil {
+		return nil, err
+	}
+	if err := errors.Join(t.Execute(f, map[string]string{"Short": short, "MinMacOS": minMacOS}), f.Close()); err != nil {
+		return nil, err
+	}
+	icon := filepath.Join(dir, "icon.icns")
+	return []string{plist, icon}, copyFile(icon, "desktop/src-tauri/icons/icon.icns")
 }
 
 // appendTrayNotices adds the licences of the tray app's Rust dependencies.

@@ -13,7 +13,7 @@ var ErrDetached = errors.New("this command runs as a background or scheduled job
 
 // Processes that adopt orphans or start jobs on someone's behalf.
 var (
-	adopters   = map[string]bool{"systemd": true, "init": true}                             // Linux; "init" only as PID 1
+	adopters   = map[string]bool{"systemd": true, "init": true, "launchd": true}            // Linux, macOS; "init" only as PID 1
 	launchers  = map[string]bool{"svchost": true, "wmiprvse": true, "taskeng": true}        // Windows: Task Scheduler, WMI
 	schedulers = map[string]bool{"cron": true, "crond": true, "anacron": true, "atd": true} // anything below them is a job
 	shellNames = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "ksh": true, "fish": true, "busybox": true,

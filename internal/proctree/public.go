@@ -19,7 +19,7 @@ func Describe(p Proc) Proc {
 func Cwd(pid uint32) string { return cwd(pid) }
 
 // Env returns the named environment variables pid was started with, where
-// the system lets us read them (Linux).
+// the system lets us read them (Linux, macOS).
 func Env(pid uint32, names ...string) map[string]string { return environ(pid, names) }
 
 // Alive reports whether pid is in the process table.
