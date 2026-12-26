@@ -60,7 +60,19 @@ You wouldn't run unknown software without antivirus. AgentV Shield is that layer
 
 ## Quick start
 
-Download the latest release for your platform from **[Releases](https://github.com/agentv-dev/agentv-shield/releases)**, or:
+Download the latest release for your platform from **[Releases](https://github.com/agentv-dev/agentv-shield/releases)**:
+
+| OS | Recommended download | Install |
+|---|---|---|
+| Windows | `.msi` (or `install.ps1`) | Run the installer |
+| Debian/Ubuntu | `.deb` | `sudo apt install ./agentv_*.deb` |
+| Fedora/RHEL | `.rpm` | `sudo dnf install ./agentv-*.rpm` |
+| Linux (other) | `.tar.gz` (or `install.sh`) | Run the `install.sh` command below (recommended), or extract and run |
+| macOS | `.tar.gz` | Run the `install.sh` command below (recommended) |
+
+Verify before installing: `SHA256SUMS` only covers the `.zip` and `.tar.gz` files, not `.msi`, `.deb`, or `.rpm`. For a covered file, download `SHA256SUMS` with it and check it matches (`sha256sum -c --ignore-missing SHA256SUMS` on Linux, `shasum -a 256 -c SHA256SUMS` on macOS), and check the release signature against the public key in [SECURITY.md](SECURITY.md).
+
+Or install with the script for your platform:
 
 ```sh
 # macOS / Linux
