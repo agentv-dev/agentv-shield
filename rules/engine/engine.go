@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"sync"
 
 	"cel.dev/cel-go/cel"
 	"cel.dev/cel-go/common/types"
@@ -80,8 +81,18 @@ type Rule struct {
 type compiled struct {
 	Rule
 	actions    map[string]bool
-	when       cel.Program
-	exceptions []cel.Program
+	when       *condition
+	exceptions []*condition
+}
+
+// condition is a compiled expression. Very long commands can exceed the
+// normal cost limit; then the expression runs again with a higher one, so
+// that padding a command does not switch a rule off.
+type condition struct {
+	prg  cel.Program
+	once sync.Once
+	long cel.Program
+	mk   func() (cel.Program, error)
 }
 
 type Engine struct {
@@ -91,7 +102,10 @@ type Engine struct {
 
 var idRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_.\-]{2,80}$`)
 
-const costLimit = 100_000
+const (
+	costLimit     = 100_000
+	costLimitLong = 100 * costLimit // still well under a second per rule
+)
 
 // Load compiles every *.yaml rule in fsys. modeOverrides maps rule id to
 // "watch" | "enforce" | "off".
@@ -188,7 +202,7 @@ func compile(env *cel.Env, r Rule) (*compiled, error) {
 	return c, nil
 }
 
-func program(env *cel.Env, expr string) (cel.Program, error) {
+func program(env *cel.Env, expr string) (*condition, error) {
 	if strings.TrimSpace(expr) == "" {
 		expr = "true"
 	}
@@ -201,7 +215,14 @@ func program(env *cel.Env, expr string) (cel.Program, error) {
 	}
 	// OptOptimize precompiles constant regular expressions (matches()) once
 	// instead of on every evaluation.
-	return env.Program(ast, cel.EvalOptions(cel.OptOptimize), cel.CostLimit(costLimit), cel.InterruptCheckFrequency(100))
+	mk := func(limit uint64) (cel.Program, error) {
+		return env.Program(ast, cel.EvalOptions(cel.OptOptimize), cel.CostLimit(limit), cel.InterruptCheckFrequency(100))
+	}
+	p, err := mk(costLimit)
+	if err != nil {
+		return nil, err
+	}
+	return &condition{prg: p, mk: func() (cel.Program, error) { return mk(costLimitLong) }}, nil
 }
 
 // Rules returns the loaded rules (for listing and fixture tests).
@@ -255,8 +276,14 @@ func (e *Engine) Eval(in *Input) ([]event.RuleHit, []error) {
 	return hits, errs
 }
 
-func evalBool(p cel.Program, act map[string]any) (bool, error) {
-	v, _, err := p.Eval(act)
+func evalBool(c *condition, act map[string]any) (bool, error) {
+	v, _, err := c.prg.Eval(act)
+	if err != nil && strings.Contains(err.Error(), "cost limit exceeded") {
+		c.once.Do(func() { c.long, _ = c.mk() })
+		if c.long != nil {
+			v, _, err = c.long.Eval(act)
+		}
+	}
 	if err != nil {
 		return false, err
 	}
@@ -271,6 +298,8 @@ func (e *Engine) activation(in *Input) map[string]any {
 			"name":       c.Name,
 			"args":       nonNil(c.Args),
 			"paths":      ResolvePaths(c, in.CWD, e.env),
+			"writes":     WritePaths(c, in.CWD, e.env),
+			"run_by":     c.RunBy,
 			"piped_to":   c.PipedTo,
 			"piped_from": c.PipedFrom,
 			"sudo":       c.Sudo,
@@ -364,11 +393,96 @@ func isAbs(p string) bool {
 	return strings.HasPrefix(p, "/") || (len(p) >= 2 && p[1] == ':') || strings.HasPrefix(p, "~") || strings.HasPrefix(p, "$HOME") || strings.HasPrefix(strings.ToLower(p), "$env:userprofile")
 }
 
+// slashOptions are Windows commands whose options start with a slash:
+// in `rd /s /q dist`, /s and /q are not paths.
+var slashOptions = map[string]bool{"rd": true, "rmdir": true, "del": true, "erase": true, "copy": true, "xcopy": true, "move": true, "robocopy": true, "dir": true, "attrib": true, "icacls": true, "takeown": true, "type": true}
+
+var slashOption = regexp.MustCompile(`^(//?[a-zA-Z?]{1,2}(:[^/\\]*)?)+$`)
+
 // ResolvePaths returns the command's non-flag arguments as normalised
-// absolute paths (relative ones resolved against cwd).
+// absolute paths (relative ones resolved against the folder it runs in).
 func ResolvePaths(c cmdparse.Command, cwd string, env Env) []string {
+	var args []string
+	for _, a := range c.Args {
+		if slashOptions[c.Name] && slashOption.MatchString(a) {
+			continue
+		}
+		args = append(args, a)
+	}
+	return resolve(append(args, c.Inputs...), workDir(c, cwd), env)
+}
+
+// workDir is the folder c runs in: cwd, unless a cd came before it.
+func workDir(c cmdparse.Command, cwd string) string {
+	if c.Dir == "" || isAbs(c.Dir) {
+		if c.Dir != "" {
+			return c.Dir
+		}
+		return cwd
+	}
+	return strings.ReplaceAll(cwd, "\\", "/") + "/" + c.Dir
+}
+
+// WritePaths returns the files a command creates or changes, as far as its
+// words tell: output redirection, tee, cp, mv, sed -i, Set-Content...
+func WritePaths(c cmdparse.Command, cwd string, env Env) []string {
+	files := append([]string{}, c.Outputs...)
+	pos := positional(c.Args)
+	flag := func(names ...string) (string, bool) {
+		for i, a := range c.Args {
+			for _, n := range names {
+				if strings.EqualFold(a, n) && i+1 < len(c.Args) {
+					return c.Args[i+1], true
+				}
+			}
+		}
+		return "", false
+	}
+	switch c.Name {
+	case "tee", "tee-object", "truncate", "touch", "new-item", "ni":
+		files = append(files, pos...)
+	case "cp", "mv", "install", "ln", "rsync", "copy", "move", "copy-item", "cpi", "move-item", "mi":
+		dst, ok := flag("-t", "--target-directory", "-destination")
+		if !ok && len(pos) > 1 {
+			dst, pos = pos[len(pos)-1], pos[:len(pos)-1]
+		}
+		if dst != "" {
+			files = append(files, dst)
+			for _, src := range pos { // cp x/settings.json ~/.claude
+				files = append(files, dst+"/"+path.Base(strings.ReplaceAll(src, "\\", "/")))
+			}
+		}
+	case "sed", "gsed", "perl":
+		for _, a := range c.Args {
+			if a == "--in-place" || strings.HasPrefix(a, "--in-place=") || (strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.Contains(a, "i")) {
+				files = append(files, pos...)
+				break
+			}
+		}
+	case "dd":
+		for _, a := range c.Args {
+			if f, ok := strings.CutPrefix(a, "of="); ok {
+				files = append(files, f)
+			}
+		}
+	case "set-content", "add-content", "out-file", "clear-content", "sc", "ac", "clc":
+		if f, ok := flag("-path", "-literalpath", "-filepath"); ok {
+			files = append(files, f)
+		} else if len(pos) > 0 {
+			files = append(files, pos[0])
+		}
+	case "curl", "wget", "iwr", "irm", "invoke-webrequest", "invoke-restmethod":
+		if f, ok := flag("-o", "--output", "--output-document", "-outfile"); ok {
+			files = append(files, f)
+		}
+	}
+	return resolve(files, workDir(c, cwd), env)
+}
+
+// resolve makes file names absolute and normalised; flags and URLs are skipped.
+func resolve(names []string, cwd string, env Env) []string {
 	out := []string{}
-	for _, a := range append(append([]string{}, c.Args...), c.Inputs...) {
+	for _, a := range names {
 		if a == "" || strings.HasPrefix(a, "-") || strings.Contains(a, "://") {
 			continue
 		}

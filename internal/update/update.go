@@ -44,13 +44,17 @@ type Options struct {
 	Client     *http.Client
 	GOOS       string
 	GOARCH     string
+	// Progress, if set, is called while the archive downloads.
+	Progress func(done, total int64)
 }
 
 func (o *Options) defaults() {
 	if o.Client == nil {
 		// No proxy from the environment: an agent's gateway settings must
-		// not be able to redirect updates.
-		o.Client = &http.Client{Timeout: 5 * time.Minute, Transport: &http.Transport{Proxy: nil}}
+		// not be able to redirect updates. No limit on the whole download
+		// either: a slow connection may need an hour, a dead one is noticed
+		// by stallTimeout.
+		o.Client = &http.Client{Transport: &http.Transport{Proxy: nil, TLSHandshakeTimeout: 30 * time.Second, ResponseHeaderTimeout: time.Minute}}
 	}
 	if o.GOOS == "" {
 		o.GOOS, o.GOARCH = runtime.GOOS, runtime.GOARCH
@@ -146,7 +150,11 @@ func Apply(ctx context.Context, o Options, m *release.Manifest) error {
 	if err != nil {
 		return err
 	}
-	data, err := get(ctx, o.Client, base.String()+"/"+url.PathEscape(f.Name), MaxArchive)
+	data, err := download(ctx, o.Client, base.String()+"/"+url.PathEscape(f.Name), MaxArchive, func(n int64) {
+		if o.Progress != nil {
+			o.Progress(n, f.Size)
+		}
+	})
 	if err != nil {
 		return err
 	}
@@ -161,7 +169,103 @@ func Apply(ctx context.Context, o Options, m *release.Manifest) error {
 	return install(o.InstallDir, files)
 }
 
+var (
+	stallTimeout = time.Minute // give up on a connection that sends nothing
+	retryDelay   = 2 * time.Second
+)
+
+// maxFailures bounds attempts in a row that bring no new data.
+const maxFailures = 5
+
+type statusError struct {
+	code int
+	msg  string
+}
+
+func (e *statusError) Error() string { return e.msg }
+
+// download fetches u and continues where it stopped when the connection
+// drops. The caller checks the hash, so a file that changed in between is
+// noticed.
+func download(ctx context.Context, c *http.Client, u string, max int64, progress func(int64)) ([]byte, error) {
+	var data []byte
+	for failures := 0; ; {
+		before := len(data)
+		var err error
+		data, err = downloadPart(ctx, c, u, max, data, progress)
+		if err == nil {
+			return data, nil
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		var se *statusError
+		if errors.As(err, &se) && se.code < 500 && se.code != http.StatusTooManyRequests {
+			return nil, err
+		}
+		if len(data) > before {
+			failures = 0
+		} else if failures++; failures >= maxFailures {
+			return nil, fmt.Errorf("download failed: %w", err)
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(retryDelay):
+		}
+	}
+}
+
+// downloadPart appends to data what one request brings.
+func downloadPart(ctx context.Context, c *http.Client, u string, max int64, data []byte, progress func(int64)) ([]byte, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
+	if err != nil {
+		return data, err
+	}
+	req.Header.Set("User-Agent", "agentv-updater")
+	if len(data) > 0 {
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", len(data)))
+	}
+	resp, err := c.Do(req)
+	if err != nil {
+		return data, err
+	}
+	defer resp.Body.Close()
+	switch {
+	case resp.StatusCode == http.StatusPartialContent && len(data) > 0 && strings.HasPrefix(resp.Header.Get("Content-Range"), fmt.Sprintf("bytes %d-", len(data))):
+	case resp.StatusCode == http.StatusOK:
+		data = nil // the server starts from the beginning
+	default:
+		return data, &statusError{resp.StatusCode, fmt.Sprintf("GET %s: %s", u, resp.Status)}
+	}
+	stall := time.AfterFunc(stallTimeout, cancel)
+	defer stall.Stop()
+	buf := make([]byte, 64<<10)
+	for {
+		n, err := resp.Body.Read(buf)
+		if n > 0 {
+			stall.Reset(stallTimeout)
+			data = append(data, buf[:n]...)
+			if int64(len(data)) > max {
+				return nil, &statusError{http.StatusRequestEntityTooLarge, fmt.Sprintf("GET %s: too large", u)}
+			}
+			progress(int64(len(data)))
+		}
+		if err == io.EOF {
+			return data, nil
+		}
+		if err != nil {
+			return data, err
+		}
+	}
+}
+
+// get fetches a small file.
 func get(ctx context.Context, c *http.Client, u string, max int64) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
 	if err != nil {
 		return nil, err

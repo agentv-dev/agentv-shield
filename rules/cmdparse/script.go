@@ -142,7 +142,7 @@ func ParseScript(text, shell string) []Command {
 		flush := func(end int) {
 			if toks := tokenize(line[start:end]); len(toks) > 0 {
 				toks[0] = strings.TrimPrefix(toks[0], "@") // @echo off
-				out = append(out, simple(toks, 0)...)
+				out = append(out, (&parser{}).simple(toks)...)
 			}
 		}
 		for i, ch := range line {

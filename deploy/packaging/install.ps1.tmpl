@@ -15,11 +15,34 @@ $arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "amd64" 
 $name = "agentv_${Version}_windows_$arch.zip"
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ("agentv-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory $tmp | Out-Null
+
+# Get-ReleaseFile NAME: download it into $tmp. curl.exe (part of Windows 10 and
+# 11) goes on where it stopped when the connection drops, up to 20 times.
+function Get-ReleaseFile($file) {
+  $curl = Get-Command curl.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+  if (-not $curl) {
+    # The progress bar makes Windows PowerShell download many times slower.
+    $ProgressPreference = "SilentlyContinue"
+    Invoke-WebRequest -UseBasicParsing "$Base/$file" -OutFile "$tmp\$file"
+    return
+  }
+  for ($i = 1; ; $i++) {
+    & $curl.Source -fsSL -C - --connect-timeout 30 --speed-limit 1 --speed-time 60 -o "$tmp\$file" "$Base/$file"
+    $rc = $LASTEXITCODE
+    if ($rc -eq 0) { return }
+    # 22: the server says no, so trying again won't help
+    if ($rc -eq 22 -or $i -ge 20) { throw "could not download $Base/$file (curl error $rc)" }
+    if ($rc -eq 33) { Remove-Item "$tmp\$file" -ErrorAction SilentlyContinue } # it cannot resume: start again
+    Write-Host "  connection lost, continuing..."
+    Start-Sleep -Seconds 2
+  }
+}
+
 try {
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
   Write-Host "Downloading AgentV Shield $Version for windows/$arch..."
-  Invoke-WebRequest -UseBasicParsing "$Base/$name" -OutFile "$tmp\$name"
-  Invoke-WebRequest -UseBasicParsing "$Base/SHA256SUMS" -OutFile "$tmp\SHA256SUMS"
+  Get-ReleaseFile $name
+  Get-ReleaseFile "SHA256SUMS"
   $line = Get-Content "$tmp\SHA256SUMS" | Where-Object { $_ -match ("  " + [regex]::Escape($name) + "$") }
   if (-not $line) { throw "$name is not listed in SHA256SUMS" }
   $want = ($line -split " ")[0]

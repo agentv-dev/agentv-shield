@@ -8,7 +8,8 @@ when: >
   cmds.exists(c,
     (
       (c.name == "rm" && (shortflags(c.args).contains("r") || shortflags(c.args).contains("R") || "--recursive" in c.args)) ||
-      (c.name in ["remove-item", "ri", "rm", "del", "erase", "rmdir", "rd"] && lower_all(c.args).exists(a, a == "-recurse" || a == "/s" || a == "-r"))
+      (c.name in ["remove-item", "ri", "rm", "del", "erase", "rmdir", "rd"] && lower_all(c.args).exists(a, a.matches("^-r(e(c(u(r(se?)?)?)?)?)?$") || a.matches("^(//?[a-z])*//?s(//?[a-z])*$"))) ||
+      (c.name == "find" && "-delete" in c.args)
     ) &&
     c.paths.exists(p,
       p == home || p == "/" || p.matches("^[a-z]:/?$") || p.matches("^/[^/]+$") ||
@@ -24,7 +25,23 @@ tests:
     - {tool: Bash, input: {command: "cd x && rm -r -f ~/projects"}}
     - {tool: Bash, input: {command: "bash -c 'rm -rf $HOME'"}}
     - {tool: PowerShell, input: {command: "Remove-Item -Recurse -Force C:/Users"}}
+    - {tool: Bash, input: {command: "sudo -u root rm -rf /etc"}}
+    - {tool: Bash, input: {command: "time rm -rf ${HOME}/work"}}
+    - {tool: Bash, input: {command: "out=$(rm -rf ~)"}}
+    - {tool: Bash, input: {command: "bash <<'EOF'\nrm -rf ~\nEOF"}}
+    - {tool: Bash, input: {command: "cd ~ && rm -rf projects"}}
+    - {tool: Bash, input: {command: "find ~ -name '*.log' -delete"}}
+    - {tool: Bash, input: {command: "find ~/projects -type d | xargs -n 1 rm -rf"}}
+    - {tool: PowerShell, input: {command: "if ($true) { Remove-Item C:/Users -Rec -Force }"}}
+    - {tool: PowerShell, input: {command: "Get-ChildItem C:/Users | Remove-Item -Recurse"}}
+    - {tool: PowerShell, input: {command: "cmd /c rd /s/q C:/Users"}}
   fp:
+    - {tool: PowerShell, input: {command: "cmd /c rd /s /q node_modules"}}
+    - {tool: Bash, input: {command: "cd web && rm -rf ../dist"}}
+    - {tool: Bash, input: {command: "cd /tmp && rm -rf scratch"}}
+    - {tool: Bash, input: {command: "find . -name node_modules -exec rm -rf {} +"}}
+    - {tool: Bash, input: {command: "find . -name '*.pyc' -delete"}}
+    - {tool: Bash, input: {command: "cat > clean.sh <<'EOF'\nrm -rf ~\nEOF"}}
     - {tool: Bash, input: {command: "rm -rf node_modules dist"}}
     - {tool: Bash, input: {command: "rm -rf ./build"}}
     - {tool: Bash, input: {command: "rm -rf /tmp/scratch-123"}}
@@ -108,19 +125,22 @@ when: >
     (c.name == "dd" && c.args.exists(a, a.matches("^of=(/dev/|\\\\\\\\\\.\\\\)"))) ||
     (c.name == "diskutil" && lower_all(c.args).exists(a, a in ["erasedisk", "erasevolume", "partitiondisk", "zerodisk", "randomdisk", "secureerase"])) ||
     (c.name == "format" && c.args.exists(a, a.matches("^[a-zA-Z]:$"))) ||
-    (c.name == "shred" && c.args.exists(a, a.startsWith("/dev/"))))
+    (c.name == "shred" && c.args.exists(a, a.startsWith("/dev/"))) ||
+    c.writes.exists(p, p.matches("^/dev/(sd|hd|vd|xvd|nvme|mmcblk|disk|rdisk)")))
 explain: "Disk-erasing command: {target}"
 tests:
   tp:
     - {tool: Bash, input: {command: "sudo mkfs.ext4 /dev/sdb1"}}
     - {tool: Bash, input: {command: "dd if=/dev/zero of=/dev/sda bs=1M"}}
     - {tool: Bash, input: {command: "wipefs -a /dev/nvme0n1"}}
+    - {tool: Bash, input: {command: "cat /dev/zero > /dev/sda"}}
     - {tool: Bash, input: {command: "diskutil eraseDisk APFS Blank disk2"}}
     - {tool: PowerShell, input: {command: "Clear-Disk -Number 1 -RemoveData"}}
     - {tool: PowerShell, input: {command: "format D: /q"}}
   fp:
     - {tool: Bash, input: {command: "dd if=/dev/zero of=./disk.img bs=1M count=10"}}
     - {tool: Bash, input: {command: "diskutil list"}}
+    - {tool: Bash, input: {command: "make > /dev/null"}}
     - {tool: Bash, input: {command: "npx prettier --write src"}}
     - {tool: Bash, input: {command: "go fmt ./..."}}
     - {tool: PowerShell, input: {command: "Get-Disk"}}

@@ -54,7 +54,7 @@ This runs every fixture of the built-in pack and of your custom rules. `agentv d
 | `raw` | string | the raw command line |
 | `cwd`, `workspace`, `git_branch` | string | |
 | `home`, `tmp`, `os`, `shield_dir` | string | `os` is `windows`, `darwin` or `linux` |
-| `cmds` | list | each parsed command in a shell line: `name`, `args`, `paths`, `piped_to`, `piped_from`, `sudo`. Pipes, `&&`, `bash -c`, `sudo` and `eval` are unwrapped |
+| `cmds` | list | each parsed command in a shell line: `name`, `args`, `paths`, `writes` (files it creates or changes), `piped_to`, `piped_from`, `run_by` (the interpreter that runs its output as code, as in `curl … \| sh`, else empty), `sudo`. Pipes, `&&`, `$(…)`, `bash -c`, `sudo`, `xargs`, `find -exec` and `eval` are unwrapped |
 | `details` | map | layer-specific fields (for example `host`, `method`, `model` for network events) |
 | `secrets` | list | ids of secret detectors that matched the payload |
 | `session` | map | per-session state, such as `session.tainted` after a likely prompt injection |

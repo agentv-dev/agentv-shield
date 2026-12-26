@@ -61,8 +61,7 @@ func cmdUpdate(args []string) error {
 		pub = k
 	}
 	o := update.Options{BaseURL: *base, Channel: *channel, Current: daemon.Version, Pub: pub, InstallDir: dir}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-	defer cancel()
+	ctx := context.Background()
 	m, newer, err := update.Check(ctx, o)
 	if err != nil {
 		return err
@@ -77,6 +76,16 @@ func cmdUpdate(args []string) error {
 	}
 	if *check {
 		return nil
+	}
+	last := int64(-1)
+	o.Progress = func(done, total int64) {
+		if total <= 0 {
+			return
+		}
+		if p := done * 10 / total; p != last { // one line for every 10%
+			last = p
+			fmt.Printf("  downloaded %d%% of %.1f MB\n", p*10, float64(total)/1e6)
+		}
 	}
 	if err := update.Apply(ctx, o, m); err != nil {
 		return err

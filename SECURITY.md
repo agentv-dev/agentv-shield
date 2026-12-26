@@ -51,7 +51,7 @@ Only the latest release on the stable channel receives security fixes. `agentv u
 
 ## Verifying releases
 
-Every release file is signed (Ed25519) and listed with its SHA-256 in `SHA256SUMS`. The installers and `agentv update` check signatures automatically.
+Every download is listed with its SHA-256 in `SHA256SUMS`, which is signed (Ed25519, `SHA256SUMS.sig`). `agentv update` always checks the signature. `install.sh` checks it when OpenSSL 3 is present, and otherwise checks the checksum only, as `install.ps1` does. Releases up to 0.9.0-rc.1 do not list the `.msi`, `.deb` and `.rpm` files.
 
 Release signing public key (key id `018d61b5e1997b38`):
 

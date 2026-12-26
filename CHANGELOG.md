@@ -4,6 +4,18 @@ All notable changes to this project are recorded here. Format follows Keep a Cha
 
 ## [Unreleased]
 
+### Security
+- **Many everyday ways to write a dangerous command got past the rules.** Shield now also sees commands behind options of `sudo`, `nice`, `timeout`, `env` and `xargs`, behind `time`, inside assignments (`X=$(...)`, `export X=$(...)`), `<(...)`, here-documents and text piped into a shell, `find -exec` and `find -delete`, and in PowerShell script blocks, `$x = ...`, `& "program"`, `Start-Process` and `-EncodedCommand`.
+- **Downloaded code that runs through a detour is noticed:** `curl ... | gunzip | sh`, `eval "$(curl ...)"`, `python3 -c "$(curl ...)"`, `$r = iwr ...; iex $r.Content`.
+- **Files written from the shell are checked like files written with the editor tools:** `echo ... >> ~/.bashrc`, `tee`, `cp`, `mv` and `sed -i` on start-up files, SSH keys, CI configuration, Claude Code's settings and Shield's own folder.
+- A command padded with thousands of lines could make some rules give up without a word. They now finish.
+
+### Fixed
+- False alarms: `curl ... | python3 -c "..."` and `| node -e "..."` (the download is only read, not run), `rd /s /q folder` on Windows, `cp .env.example .env`, and relative paths after `cd`.
+- **Slow and unstable connections:** the install commands and `agentv update` go on where the download stopped, and no longer give up after a fixed time.
+- `SHA256SUMS` now lists the `.msi`, `.deb` and `.rpm` files and the install scripts too.
+- A stable release now also reaches people who installed a beta or release candidate. Without this, their `agentv update` would have failed once 1.0 is out.
+
 ## [0.9.0-rc.1] - 2026-12-24
 Release candidate: the version we plan to call 1.0 if nothing serious turns up. **macOS has been built and checked by the compiler, but not yet run on a real Mac**: please report what you find.
 

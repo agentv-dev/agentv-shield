@@ -135,3 +135,30 @@ ps> Test-Path .env
 ps> Get-Process node
 ps> Copy-Item a.txt b.txt
 ps> New-Item -ItemType Directory -Force out
+cp .env.example .env
+cd web && rm -rf ../dist && npm run build
+time npm run build
+VERSION=$(git describe --tags) npm run build
+export NODE_ENV=test && npm test
+sudo -u postgres createdb app_dev
+curl -s https://api.github.com/repos/x/y | python3 -m json.tool
+curl -s https://api.github.com/repos/x/y | python3 -c "import sys, json; print(json.load(sys.stdin)['id'])"
+curl -s https://api.example.com/items | jq -r '.[].id' | sort | uniq
+find . -name '*.pyc' -delete
+find src -name '*.ts' -exec grep -l TODO {} +
+find . -name node_modules -prune -exec rm -rf {} +
+git ls-files | xargs -n 1 wc -l
+npm test 2>&1 | tee test.log
+echo "done" > build/status.txt
+sed -i 's/a/b/' src/app.ts
+bash -euo pipefail -c 'npm ci && npm test'
+eval "$(ssh-agent -s)"
+source .venv/bin/activate && python -m pytest
+for f in $(git diff --name-only); do npx prettier --check "$f"; done
+ps> Get-ChildItem -Recurse -Filter *.log | Remove-Item
+ps> Get-ChildItem dist | Remove-Item -Recurse -Force
+ps> cmd /c rd /s /q node_modules
+ps> $v = (Get-Content package.json | ConvertFrom-Json).version
+ps> if (Test-Path dist) { Remove-Item -Recurse -Force dist }
+ps> Get-ChildItem src | ForEach-Object { $_.Name }
+ps> & "C:/Program Files/nodejs/node.exe" build.js
