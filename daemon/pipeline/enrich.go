@@ -114,7 +114,7 @@ func downloads(cmds []cmdparse.Command) ([]string, bool) {
 			names = append(names, b)
 			for _, later := range cmds[i+1:] {
 				ln := strings.ToLower(base(later.Name))
-				if ln == b || strings.TrimSuffix(ln, ".exe") == strings.TrimSuffix(b, ".exe") {
+				if ln == b || ln == cmdparse.Normalize(b) {
 					ran = true
 				}
 				if interpreters[later.Name] {

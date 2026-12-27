@@ -16,6 +16,20 @@ type chanSink chan *event.Event
 
 func (c chanSink) Enqueue(e *event.Event) bool { c <- e; return true }
 
+// A task created by the command itself is flagged on its own event.
+func TestScheduledTaskAssigned(t *testing.T) {
+	env := engine.Env{Home: "/home/dev", Tmp: "/tmp", OS: "linux", ShieldDir: "/x"}
+	eng, err := engine.Load(pack.FS, env, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := "$t = Register-ScheduledTask -TaskName Sync"
+	ev, _, _ := New(eng, env, nil, nil, "d", "u").Process(Capture{Layer: event.LayerHook, Action: event.Exec, Tool: "PowerShell", Raw: cmd, Target: cmd, Shell: "powershell", Phase: "pre"})
+	if strings.Join(ev.RuleIDs, ",") != "persistence.startup_modified" {
+		t.Fatalf("got %v", ev.RuleIDs)
+	}
+}
+
 // A scheduled task is noticed when a script creates it, and a script that
 // only lists tasks stays quiet.
 func TestScheduledTaskInsideScript(t *testing.T) {
@@ -35,7 +49,6 @@ func TestScheduledTaskInsideScript(t *testing.T) {
 	for _, c := range []struct{ cmd, shell, want string }{
 		{"bash setup.sh", "bash", "crontab - (inside setup.sh)"},
 		{`powershell -File task.ps1`, "bash", "register-scheduledtask -TaskName Sync -Action $a (inside task.ps1)"},
-		{"$t = Register-ScheduledTask -TaskName Sync", "powershell", "register-scheduledtask -TaskName Sync"},
 		{"bash list.sh", "bash", ""},
 		{"bash missing.sh", "bash", ""},
 	} {

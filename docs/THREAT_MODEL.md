@@ -158,6 +158,7 @@ Covered by the rule pack, not by this document: secrets access/egress, exfiltrat
 5. Gateway cost figures are list-price estimates from a dated table; subscription traffic (Copilot, Cursor, Claude plans) is shown as tokens without a dollar figure.
 6. Prompt-injection detection is heuristic (phrases and hidden-text tricks); paraphrased or encoded instructions can pass. It flags, it does not sanitise content.
 7. Supply-chain facts come from public registries and OSV; a package published minutes ago can be malicious before any advisory exists (the age and download rules are the defence there).
+8. Shell rules read the command line, not what a program does. Commands put together at run time (`$a$b`, Base64 piped into a shell) and file access inside another language (`python3 -c "open(...)"`) can pass. Only the first 256 KB of a command are checked.
 
 ## 6. Open items
 - ~~Verify Windows ETW privilege requirements~~ — confirmed at M7: starting a kernel trace session needs admin (access denied unelevated). macOS ES still to verify.

@@ -9,11 +9,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -196,5 +198,52 @@ func TestTrayIsOptional(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, tray)); string(b) != "tray v1" {
 		t.Fatalf("tray not rolled back: %q", b)
+	}
+}
+
+// A connection that keeps dropping, or goes silent, must not lose the
+// progress made.
+func TestDownloadResumes(t *testing.T) {
+	defer func(a, b time.Duration) { stallTimeout, retryDelay = a, b }(stallTimeout, retryDelay)
+	stallTimeout, retryDelay = 200*time.Millisecond, time.Millisecond
+	want := bytes.Repeat([]byte("0123456789"), 50_000)
+	requests := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		if requests == 3 {
+			http.Error(w, "busy", http.StatusBadGateway)
+			return
+		}
+		from := 0
+		if h := r.Header.Get("Range"); h != "" {
+			_, _ = fmt.Sscanf(h, "bytes=%d-", &from)
+			w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", from, len(want)-1, len(want)))
+		}
+		w.Header().Set("Content-Length", strconv.Itoa(len(want)-from))
+		if from > 0 {
+			w.WriteHeader(http.StatusPartialContent)
+		}
+		_, _ = w.Write(want[from:min(from+200_000, len(want))])
+		w.(http.Flusher).Flush()
+		if requests == 1 {
+			<-r.Context().Done() // silent, not closed
+		}
+	}))
+	defer srv.Close()
+	var seen int64
+	got, err := download(context.Background(), srv.Client(), srv.URL, 1<<20, func(n int64) { seen = n })
+	if err != nil || !bytes.Equal(got, want) || seen != int64(len(want)) {
+		t.Fatalf("got %d bytes, %v", len(got), err)
+	}
+	if requests != 4 {
+		t.Errorf("%d requests, want 4", requests)
+	}
+	if _, err := download(context.Background(), srv.Client(), srv.URL, 1000, func(int64) {}); err == nil {
+		t.Error("size limit ignored")
+	}
+	gone := httptest.NewServer(http.NotFoundHandler())
+	defer gone.Close()
+	if _, err := download(context.Background(), gone.Client(), gone.URL, 1000, func(int64) {}); err == nil || !strings.Contains(err.Error(), "404") {
+		t.Errorf("404: %v", err)
 	}
 }

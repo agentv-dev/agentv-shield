@@ -2,12 +2,16 @@
 //
 //	go run ./tools/release keygen                      # new release key pair
 //	go run ./tools/release build -version 0.2.0 -channel stable -out dist
+//	go run ./tools/release sums -out dist              # after the .msi, .deb and .rpm are made
 //
 // build cross-compiles agentvd and agentv for every platform, packs
 // them, writes a CycloneDX SBOM per platform, SHA256SUMS and the channel
 // manifest, and signs SHA256SUMS and the manifest with the release key from
 // AGENTV_RELEASE_KEY (base64 seed). Without a key it builds unsigned
 // (for local testing) and says so.
+//
+// sums adds the files made after build (installers and packages) to
+// SHA256SUMS and signs it again.
 package main
 
 import (
@@ -40,7 +44,7 @@ var targets = []struct{ os, arch string }{
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: release keygen | build -version V [-channel stable|beta] [-out dist] [-only os/arch]")
+		fmt.Fprintln(os.Stderr, "usage: release keygen | build -version V [-channel stable|beta] [-out dist] [-only os/arch] | sums [-out dist]")
 		os.Exit(2)
 	}
 	var err error
@@ -57,6 +61,11 @@ func main() {
 		}
 	case "build":
 		err = build(os.Args[2:])
+	case "sums":
+		fs := flag.NewFlagSet("sums", flag.ExitOnError)
+		out := fs.String("out", "dist", "folder with the release files")
+		_ = fs.Parse(os.Args[2:])
+		err = sumAll(*out, os.Getenv("AGENTV_RELEASE_KEY"))
 	default:
 		err = fmt.Errorf("unknown command %q", os.Args[1])
 	}
@@ -221,9 +230,8 @@ func build(args []string) error {
 	if err := os.WriteFile(filepath.Join(*out, "SHA256SUMS"), sumsData, 0o644); err != nil {
 		return err
 	}
-	mData, _ := json.MarshalIndent(m, "", "  ")
-	mFile := filepath.Join(*out, *channel+".json")
-	if err := os.WriteFile(mFile, mData, 0o644); err != nil {
+	manifests, err := writeManifests(*out, m)
+	if err != nil {
 		return err
 	}
 	sha := map[string]string{}
@@ -234,10 +242,91 @@ func build(args []string) error {
 		return err
 	}
 	if keyErr == nil {
-		_ = os.WriteFile(filepath.Join(*out, "SHA256SUMS.sig"), release.Sign(key, sumsData), 0o644)
-		_ = os.WriteFile(mFile+".sig", release.Sign(key, mData), 0o644)
+		manifests["SHA256SUMS"] = sumsData
+		for name, data := range manifests {
+			if err := os.WriteFile(filepath.Join(*out, name+".sig"), release.Sign(key, data), 0o644); err != nil {
+				return err
+			}
+		}
 		pk, _ := release.ParsePublic(pubB64)
 		fmt.Printf("signed with release key %s\n", release.KeyID(pk))
+	}
+	return nil
+}
+
+// writeManifests writes the update manifest of the release's channel and
+// returns the files by name. A stable release is also the newest version for
+// people on the beta channel, whose copies only ask for beta.json: without
+// it, `agentv update` would fail for all of them.
+func writeManifests(out string, m release.Manifest) (map[string][]byte, error) {
+	channels := []string{m.Channel}
+	if m.Channel == "stable" {
+		channels = append(channels, "beta")
+	}
+	files := map[string][]byte{}
+	for _, c := range channels {
+		m.Channel = c
+		b, err := json.MarshalIndent(m, "", "  ")
+		if err != nil {
+			return nil, err
+		}
+		files[c+".json"] = b
+		if err := os.WriteFile(filepath.Join(out, c+".json"), b, 0o644); err != nil {
+			return nil, err
+		}
+	}
+	return files, nil
+}
+
+// published are the files of a release that people download.
+var published = []string{"*.zip", "*.tar.gz", "*.cdx.json", "*.deb", "*.rpm", "*.msi", "install.sh", "install.ps1"}
+
+// sumAll writes SHA256SUMS again for every published file in out. What build
+// already listed must be unchanged, and its signature valid.
+func sumAll(out, seed string) error {
+	key, keyErr := release.ParseSeed(seed)
+	file := filepath.Join(out, "SHA256SUMS")
+	old, err := os.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	if keyErr == nil {
+		sig, err := os.ReadFile(file + ".sig")
+		if err != nil {
+			return err
+		}
+		if err := release.Verify(key.Public().(ed25519.PublicKey), old, sig); err != nil {
+			return fmt.Errorf("SHA256SUMS: %w", err)
+		}
+	} else {
+		fmt.Println("warning: AGENTV_RELEASE_KEY not set: SHA256SUMS is not signed")
+	}
+	var sums []string
+	seen := map[string]string{}
+	for _, pat := range published {
+		files, _ := filepath.Glob(filepath.Join(out, pat))
+		for _, f := range files {
+			sum, _, err := hashFile(f)
+			if err != nil {
+				return err
+			}
+			seen[filepath.Base(f)] = sum
+			sums = append(sums, sum+"  "+filepath.Base(f))
+		}
+	}
+	for _, line := range strings.Split(strings.TrimSpace(string(old)), "\n") {
+		sum, name, ok := strings.Cut(line, "  ")
+		if ok && seen[name] != sum {
+			return fmt.Errorf("%s changed or is missing since it was built", name)
+		}
+	}
+	sort.Strings(sums)
+	data := []byte(strings.Join(sums, "\n") + "\n")
+	if err := os.WriteFile(file, data, 0o644); err != nil {
+		return err
+	}
+	if keyErr == nil {
+		return os.WriteFile(file+".sig", release.Sign(key, data), 0o644)
 	}
 	return nil
 }
